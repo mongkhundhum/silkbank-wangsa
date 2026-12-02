@@ -105,6 +105,14 @@ interface PendingConfirmation {
 
 const STORAGE_KEY_SHEETS_CONN = 'whs_silkbank_sheets_connection';
 
+const EMPTY_SILK_BANK_DATA: SilkBankData = {
+  members: [],
+  products: [],
+  lots: [],
+  transactions: [],
+  adjustments: [],
+};
+
 function loadSavedSheetsConnection(): GoogleSheetsConnection | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY_SHEETS_CONN);
@@ -186,7 +194,10 @@ export default function App() {
   const [isUserMgmtOpen, setIsUserMgmtOpen] = useState(false);
   const [isPriceSettingsOpen, setIsPriceSettingsOpen] = useState(false);
 
-  const [data, setData] = useState<SilkBankData>(WANG_HIN_SA_SEED);
+  const [data, setData] = useState<SilkBankData>(EMPTY_SILK_BANK_DATA);
+  const [isInitialDataReady, setIsInitialDataReady] = useState(false);
+  const [initialGasLoadError, setInitialGasLoadError] = useState<string | null>(null);
+  const [gasLoadAttempt, setGasLoadAttempt] = useState(0);
   const [activeTab, setActiveTab] = useState<ActiveTab>(initialUrlState.tab);
   const [inventoryInitialSubTab, setInventoryInitialSubTab] = useState<
     'BALANCE' | 'LOTS' | 'ADJUSTMENTS' | 'CATALOG'
@@ -316,8 +327,15 @@ export default function App() {
 
   // Silent background GAS, bank profile & member photo initialization after user authenticates (any role)
   useEffect(() => {
-    if (!authUser) return;
+    if (!authUser) {
+      setIsInitialDataReady(false);
+      setInitialGasLoadError(null);
+      return;
+    }
     let active = true;
+    setIsInitialDataReady(false);
+    setInitialGasLoadError(null);
+
     const initGas = async () => {
       const [serverEnv, serverPhotos, serverProfile] = await Promise.all([
         checkServerGasConfig(),
@@ -339,42 +357,43 @@ export default function App() {
           setGasConnected(true);
           setHasBankProfileTab(Boolean(res.hasBankProfileTab));
           setGasLastSyncedAt(new Date().toISOString());
-          if (res.data) {
-            const merged = applyServerOverrides(
-              res.data,
-              serverPhotos,
-              serverBankProfileRef.current
-            );
-            if (merged.bankProfile) {
-              serverBankProfileRef.current = merged.bankProfile;
-            }
-            setData(merged);
-            return;
+          const sourceData = res.data || EMPTY_SILK_BANK_DATA;
+          const merged = applyServerOverrides(
+            sourceData,
+            serverPhotos,
+            serverBankProfileRef.current
+          );
+          if (merged.bankProfile) {
+            serverBankProfileRef.current = merged.bankProfile;
           }
+          setData(merged);
+          setInitialGasLoadError(null);
+          setIsInitialDataReady(true);
+          return;
         } catch (err) {
-          if (authUser.role === 'COMMITTEE') {
-            showNotice(
-              'warning',
-              err instanceof Error
-                ? `ยังเชื่อมต่อ Google Sheet เบื้องหลังไม่ได้: ${err.message}`
-                : 'ยังเชื่อมต่อ Google Sheet เบื้องหลังไม่ได้ กรุณาตรวจสอบการตั้งค่าฐานข้อมูล',
-              {
-                label: 'ตรวจสอบการตั้งค่า',
-                onClick: () => setIsSyncModalOpen(true),
-              }
-            );
-          }
+          if (!active) return;
+          const errMsg =
+            err instanceof Error
+              ? err.message
+              : 'ไม่สามารถดึงข้อมูลจาก Google Apps Script ได้';
+          setInitialGasLoadError(errMsg);
+          setData((prev) =>
+            applyServerOverrides(prev, serverPhotos, serverBankProfileRef.current)
+          );
+          return;
         }
       }
+
       setData((prev) =>
         applyServerOverrides(prev, serverPhotos, serverBankProfileRef.current)
       );
+      setIsInitialDataReady(true);
     };
     initGas();
     return () => {
       active = false;
     };
-  }, [applyServerOverrides, authUser, showNotice]);
+  }, [applyServerOverrides, authUser, gasLoadAttempt, showNotice]);
 
   // Silent 30s background polling when GAS is connected
   useEffect(() => {
@@ -1418,6 +1437,10 @@ export default function App() {
   const navItems = allNavItems.filter((item) => item.roles.includes(userRole));
 
   const handleAuthenticated = (loggedUser: AuthUser) => {
+    setIsInitialDataReady(false);
+    setInitialGasLoadError(null);
+    setData(EMPTY_SILK_BANK_DATA);
+    setGasConnected(false);
     setAuthUser(loggedUser);
     setStatusBanner(null);
     if (
@@ -1437,6 +1460,10 @@ export default function App() {
   const handleLogoutSystem = () => {
     logoutRoleSession();
     setAuthUser(null);
+    setIsInitialDataReady(false);
+    setInitialGasLoadError(null);
+    setData(EMPTY_SILK_BANK_DATA);
+    setGasConnected(false);
     setMobileMenuOpen(false);
     setIsSyncModalOpen(false);
     setIsUserMgmtOpen(false);
@@ -1504,6 +1531,78 @@ export default function App() {
         onAuthenticated={handleAuthenticated}
         onRefreshStatus={refreshAuthStatus}
       />
+    );
+  }
+
+  // Wait for real Google Apps Script data before rendering Dashboard/Views (prevents mock data flash)
+  if (!isInitialDataReady) {
+    return (
+      <div className="min-h-screen bg-[#F9F6F0] flex flex-col">
+        <div className="silk-khit-trim" aria-hidden="true" />
+        <div className="flex-1 flex items-center justify-center p-6">
+          <div className="w-full max-w-md rounded-2xl border border-[#E6DEC8] bg-white p-7 text-center shadow-lg">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#1B365D] text-[#F4D58D]">
+              <RefreshCw
+                className={`h-5 w-5 ${initialGasLoadError ? '' : 'animate-spin'}`}
+              />
+            </div>
+            <h2 className="mt-4 font-display text-lg font-bold text-[#1B365D]">
+              {authStatus?.bankBranding?.bankName || resolvedBankProfile.bankName}
+            </h2>
+            {initialGasLoadError ? (
+              <>
+                <p className="mt-2 text-sm font-semibold text-red-700">
+                  ยังเชื่อมต่อข้อมูลจริงจาก Google Sheet ไม่สำเร็จ
+                </p>
+                <p className="mt-1 text-xs text-stone-600 leading-relaxed">
+                  {initialGasLoadError}
+                </p>
+                <div className="mt-5 flex flex-col gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setInitialGasLoadError(null);
+                      setGasLoadAttempt((n) => n + 1);
+                    }}
+                    className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl bg-[#1B365D] px-4 text-xs font-semibold text-white hover:bg-[#142947]"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    ลองโหลดข้อมูลจาก Google Sheet อีกครั้ง
+                  </button>
+                  {userRole === 'COMMITTEE' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsInitialDataReady(true);
+                        setIsSyncModalOpen(true);
+                      }}
+                      className="inline-flex min-h-[40px] w-full items-center justify-center rounded-xl border border-[#D9CEB8] bg-white px-4 text-xs font-medium text-[#1B365D] hover:bg-[#F3ECE0]"
+                    >
+                      เข้าไปตรวจสอบการตั้งค่า GAS / Google Sheet
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleLogoutSystem}
+                    className="mt-1 text-xs font-medium text-stone-500 hover:text-stone-800"
+                  >
+                    ออกจากระบบ
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="mt-1.5 text-sm font-medium text-stone-700">
+                  กำลังเชื่อมต่อและโหลดข้อมูลจริงจาก Google Sheet...
+                </p>
+                <p className="mt-1 text-xs text-stone-500">
+                  กรุณารอสักครู่ ระบบกำลังดึงข้อมูลสมาชิก สต็อก และธุรกรรมล่าสุด
+                </p>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
     );
   }
 
