@@ -31,11 +31,37 @@ export async function fetchAuthStatus(): Promise<AuthStatus> {
   return res.json();
 }
 
+export async function restoreAdminFromGas(gasUrl?: string): Promise<{
+  restored: boolean;
+  userCount: number;
+  hasBankProfile: boolean;
+}> {
+  const res = await fetch('/api/auth/restore-from-gas', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      gasUrl: gasUrl?.trim() || undefined,
+    }),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok || !json.ok) {
+    throw new Error(
+      json?.error || 'ไม่สามารถดึงบัญชีผู้ดูแลจาก Google Sheet ได้'
+    );
+  }
+  return {
+    restored: Boolean(json.restored),
+    userCount: Number(json.userCount || 0),
+    hasBankProfile: Boolean(json.hasBankProfile),
+  };
+}
+
 export async function setupFirstCommitteeAdmin(input: {
   username: string;
   displayName: string;
   password: string;
-}): Promise<{ user: AuthUser; token: string }> {
+  gasUrl?: string;
+}): Promise<{ user: AuthUser; token: string; sheetSynced?: boolean }> {
   const res = await fetch('/api/auth/setup-admin', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -46,7 +72,11 @@ export async function setupFirstCommitteeAdmin(input: {
     throw new Error(json.error || 'ตั้งค่าบัญชีกรรมการครั้งแรกไม่สำเร็จ');
   }
   memorySessionToken = json.token;
-  return { user: json.user, token: json.token };
+  return {
+    user: json.user,
+    token: json.token,
+    sheetSynced: Boolean(json.sheetSynced),
+  };
 }
 
 export async function loginWithRole(input: {

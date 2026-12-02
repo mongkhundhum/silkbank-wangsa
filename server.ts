@@ -641,9 +641,10 @@ async function ensureUsersHydratedFromGas(force = false): Promise<void> {
 
   const localUsers = loadStoredUsers();
   const now = Date.now();
+  const retryCooldownMs = localUsers.length === 0 ? 5_000 : 20_000;
   if (!force) {
     if (hasHydratedFromGasOnBoot && localUsers.length > 0) return;
-    if (now - lastGasHydrationAttempt < 20_000) return;
+    if (now - lastGasHydrationAttempt < retryCooldownMs) return;
   }
 
   if (activeGasHydrationPromise) {
@@ -656,7 +657,7 @@ async function ensureUsersHydratedFromGas(force = false): Promise<void> {
       const upstream = await fetch(gasUrl, {
         method: 'GET',
         redirect: 'follow',
-        signal: AbortSignal.timeout(12000),
+        signal: AbortSignal.timeout(22000),
       });
       if (!upstream.ok) return;
       const text = await upstream.text();
@@ -835,6 +836,101 @@ async function startServer() {
     });
   });
 
+  // Restore existing admin/users from Google Sheet (only while initial setup is needed)
+  app.post('/api/auth/restore-from-gas', async (req, res) => {
+    const clientIp = req.ip || 'unknown';
+    if (!checkRateLimit(`restore:${clientIp}`, 12)) {
+      return res.status(429).json({
+        ok: false,
+        error: 'มีการส่งคำขอมากเกินไป กรุณารอสักครู่แล้วลองใหม่',
+      });
+    }
+
+    await ensureUsersHydratedFromGas();
+    const existingUsers = loadStoredUsers();
+    if (
+      existingUsers.some((u) => u.role === 'COMMITTEE') ||
+      Boolean(getEnvPasscodeForRole('COMMITTEE'))
+    ) {
+      return res.json({
+        ok: true,
+        restored: true,
+        userCount: existingUsers.length,
+        hasBankProfile: hasSavedBankProfileFile(),
+      });
+    }
+
+    const requestedGas =
+      typeof req.body?.gasUrl === 'string' ? req.body.gasUrl.trim() : '';
+    const targetUrl = resolveGasUrl(requestedGas || undefined);
+    if (!targetUrl) {
+      return res.status(400).json({
+        ok: false,
+        error:
+          'กรุณาระบุ URL ของ Google Apps Script ให้ถูกต้อง (ขึ้นต้นด้วย https://script.google.com/macros/s/.../exec)',
+      });
+    }
+
+    try {
+      const upstream = await fetch(targetUrl, {
+        method: 'GET',
+        redirect: 'follow',
+        signal: AbortSignal.timeout(25000),
+      });
+      if (!upstream.ok) {
+        return res.status(upstream.status).json({
+          ok: false,
+          error: `GAS Web App ตอบกลับสถานะ ${upstream.status}`,
+        });
+      }
+      const text = await upstream.text();
+      const { parsed: json, error: parseError } = parseGasJsonResponse<{
+        ok?: boolean;
+        data?: Record<string, unknown>;
+      }>(text);
+      if (parseError || !json?.ok || !json.data || typeof json.data !== 'object') {
+        return res.status(502).json({
+          ok: false,
+          error:
+            parseError ||
+            'ไม่สามารถอ่านข้อมูลจาก Google Apps Script ได้ กรุณาตรวจสอบสิทธิ์ Deploy เป็น "Anyone (ทุกคน)"',
+        });
+      }
+
+      if (requestedGas) {
+        saveServerGasUrl(targetUrl);
+      }
+      hasHydratedFromGasOnBoot = true;
+
+      const remoteBankProfile = parseBankProfileFromSheetRows(json.data.BankProfile);
+      if (remoteBankProfile && !hasSavedBankProfileFile()) {
+        saveBankProfile(remoteBankProfile);
+      }
+
+      const remoteUsers = parseUsersFromSheetRows(json.data.Users);
+      const { merged } = mergeUsers(existingUsers, remoteUsers);
+      if (merged.length > 0) {
+        saveStoredUsers(merged);
+      }
+
+      const hasCommittee = merged.some((u) => u.role === 'COMMITTEE');
+      return res.json({
+        ok: true,
+        restored: hasCommittee,
+        userCount: merged.length,
+        hasBankProfile: Boolean(remoteBankProfile),
+      });
+    } catch (err) {
+      return res.status(500).json({
+        ok: false,
+        error:
+          err instanceof Error
+            ? err.message
+            : 'ไม่สามารถเชื่อมต่อ Google Sheet เพื่อดึงบัญชีผู้ใช้เดิมได้',
+      });
+    }
+  });
+
   // One-time bootstrap route for initial Committee Admin setup
   app.post('/api/auth/setup-admin', async (req, res) => {
     const clientIp = req.ip || 'unknown';
@@ -861,6 +957,8 @@ async function startServer() {
     const rawDisplayName =
       typeof req.body?.displayName === 'string' ? req.body.displayName.trim() : '';
     const rawPassword = typeof req.body?.password === 'string' ? req.body.password : '';
+    const requestedGas =
+      typeof req.body?.gasUrl === 'string' ? req.body.gasUrl.trim() : '';
 
     if (rawUsername.length < 3 || rawUsername.length > 64) {
       return res.status(400).json({
@@ -873,6 +971,10 @@ async function startServer() {
         ok: false,
         error: 'รหัสผ่านต้องมีความยาวอย่างน้อย 6 ตัวอักษร',
       });
+    }
+
+    if (requestedGas && GAS_URL_REGEX.test(requestedGas)) {
+      saveServerGasUrl(requestedGas);
     }
 
     const { salt, hash } = hashPassword(rawPassword);

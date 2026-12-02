@@ -10,7 +10,7 @@ services:
       - key: NODE_ENV
         value: production
       - key: NODE_VERSION
-        value: 22.14.0
+        value: '22'
       - key: AUTH_SESSION_SECRET
         generateValue: true
       - key: GAS_WEBAPP_URL

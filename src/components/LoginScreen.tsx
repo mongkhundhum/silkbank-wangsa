@@ -3,10 +3,13 @@ import { motion } from 'motion/react';
 import {
   Award,
   BookOpen,
+  CheckCircle2,
+  CloudDownload,
   Eye,
   EyeOff,
   KeyRound,
   Lock,
+  RefreshCw,
   ShieldCheck,
   UserCheck,
   Users,
@@ -15,7 +18,13 @@ import { AuthStatus, AuthUser, UserRole } from '../types/silkBank';
 import { DEFAULT_BANK_EMBLEM_SRC, DEFAULT_BANK_PROFILE } from '../data/wangHinSaSeed';
 import { sanitizeMemberPhotoUrl } from '../utils/imageHelper';
 import {
+  getSavedGasUrl,
+  isValidGasWebAppUrl,
+  saveGasUrl,
+} from '../services/gasService';
+import {
   loginWithRole,
+  restoreAdminFromGas,
   setupFirstCommitteeAdmin,
 } from '../services/roleAuthService';
 
@@ -70,9 +79,55 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [emblemError, setEmblemError] = useState(false);
+  const [showGasRestore, setShowGasRestore] = useState(false);
+  const [gasUrlInput, setGasUrlInput] = useState(() => getSavedGasUrl());
+  const [isRestoringGas, setIsRestoringGas] = useState(false);
+  const [restoreSuccessMsg, setRestoreSuccessMsg] = useState<string | null>(null);
 
   const activeRoleMeta =
     ROLE_CARDS.find((r) => r.role === selectedRole) || ROLE_CARDS[0];
+
+  const handleRestoreFromGas = async (useConfiguredOnly = false) => {
+    setErrorMsg(null);
+    setRestoreSuccessMsg(null);
+    const trimmed = useConfiguredOnly ? '' : gasUrlInput.trim();
+    if (!useConfiguredOnly && !trimmed && !authStatus.hasGasPersistence) {
+      setErrorMsg('กรุณาวางลิงก์ GAS Web App URL (ลงท้ายด้วย /exec)');
+      return;
+    }
+    if (trimmed && !isValidGasWebAppUrl(trimmed)) {
+      setErrorMsg(
+        'รูปแบบลิงก์ GAS Web App URL ไม่ถูกต้อง (ต้องขึ้นต้นด้วย https://script.google.com/macros/s/.../exec)'
+      );
+      return;
+    }
+
+    setIsRestoringGas(true);
+    try {
+      const result = await restoreAdminFromGas(trimmed || undefined);
+      if (trimmed) {
+        saveGasUrl(trimmed);
+      }
+      await onRefreshStatus();
+      if (result.restored) {
+        setRestoreSuccessMsg(
+          'กู้คืนบัญชีแอดมินเดิมจาก Google Sheet สำเร็จแล้ว กรุณากรอกชื่อผู้ใช้และรหัสผ่านเดิมเพื่อเข้าสู่ระบบ'
+        );
+      } else {
+        setRestoreSuccessMsg(
+          'เชื่อมต่อ Google Sheet สำเร็จแล้ว แต่ยังไม่พบบัญชีแอดมินในแท็บ Users กรุณาสร้างบัญชีด้านล่าง (ระบบจะบันทึกลง Google Sheet ให้อัตโนมัติทันที)'
+        );
+      }
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : 'ไม่สามารถดึงบัญชีเดิมจาก Google Sheet ได้'
+      );
+    } finally {
+      setIsRestoringGas(false);
+    }
+  };
 
   const handleFirstAdminSetup = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -81,13 +136,20 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       setErrorMsg('รหัสผ่านและยืนยันรหัสผ่านไม่ตรงกัน');
       return;
     }
+    const validGas = isValidGasWebAppUrl(gasUrlInput.trim())
+      ? gasUrlInput.trim()
+      : undefined;
     setIsSubmitting(true);
     try {
       const { user } = await setupFirstCommitteeAdmin({
         username: username.trim(),
         displayName: displayName.trim() || username.trim(),
         password,
+        gasUrl: validGas,
       });
+      if (validGas) {
+        saveGasUrl(validGas);
+      }
       await onRefreshStatus();
       onAuthenticated(user);
     } catch (err) {
@@ -225,6 +287,71 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   กรุณากำหนดชื่อผู้ใช้และรหัสผ่านสำหรับกรรมการผู้ดูแลระบบหลัก
                   หลังจากสร้างแล้วสามารถเพิ่มบัญชีเจ้าหน้าที่กรมหม่อนไหมและสมาชิกได้จากภายในระบบ
                 </p>
+
+                {/* Restore Existing Admin from Google Sheet Card */}
+                <div className="mt-3.5 rounded-xl border border-[#E6DEC8] bg-[#FCF9F2] p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#1B365D]">
+                      <CloudDownload className="h-3.5 w-3.5 text-[#B87A14]" />
+                      เคยตั้งค่าแอดมินไว้แล้วบนเครื่องอื่น / มี Google Sheet เดิม?
+                    </span>
+                    <div className="flex items-center gap-2">
+                      {authStatus.hasGasPersistence && (
+                        <button
+                          type="button"
+                          onClick={() => handleRestoreFromGas(true)}
+                          disabled={isRestoringGas}
+                          className="inline-flex items-center gap-1 rounded-lg bg-[#1B365D] px-2.5 py-1 text-[11px] font-medium text-white hover:bg-[#142947] disabled:opacity-60"
+                        >
+                          <RefreshCw
+                            className={`h-3 w-3 ${isRestoringGas ? 'animate-spin' : ''}`}
+                          />
+                          ดึงบัญชีเดิมทันที
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setShowGasRestore((v) => !v)}
+                        className="text-[11px] font-semibold text-[#1B365D] underline hover:text-[#142947]"
+                      >
+                        {showGasRestore ? 'ซ่อนช่องใส่ลิงก์' : 'วางลิงก์ GAS เพื่อดึงบัญชีเดิม'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {showGasRestore && (
+                    <div className="mt-2.5 space-y-2 border-t border-[#E6DEC8] pt-2.5">
+                      <p className="text-[11px] text-stone-600">
+                        วางลิงก์ GAS Web App URL (ลงท้ายด้วย <span className="font-mono">/exec</span>) จาก Google Sheet เดิม เพื่อดึงบัญชีแอดมินและข้อมูลธนาคารกลับมาใช้รหัสผ่านเดิมทันที
+                      </p>
+                      <div className="flex flex-col gap-2 sm:flex-row">
+                        <input
+                          type="url"
+                          value={gasUrlInput}
+                          onChange={(e) => setGasUrlInput(e.target.value)}
+                          placeholder="https://script.google.com/macros/s/.../exec"
+                          className="min-h-[38px] flex-1 rounded-lg border border-[#D9CEB8] bg-white px-3 text-xs font-mono focus:border-[#1B365D] focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleRestoreFromGas(false)}
+                          disabled={isRestoringGas}
+                          className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg bg-[#1B365D] px-3.5 text-xs font-medium text-white hover:bg-[#142947] disabled:opacity-60 whitespace-nowrap"
+                        >
+                          <CloudDownload className="h-3.5 w-3.5 text-[#F4D58D]" />
+                          {isRestoringGas ? 'กำลังดึงข้อมูล...' : 'ดึงบัญชีเดิม'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {restoreSuccessMsg && (
+                  <div className="mt-3 flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-900">
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700 mt-0.5" />
+                    <span>{restoreSuccessMsg}</span>
+                  </div>
+                )}
 
                 {errorMsg && (
                   <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-800">
@@ -375,6 +502,13 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   </span>{' '}
                   {activeRoleMeta.desc}
                 </div>
+
+                {restoreSuccessMsg && (
+                  <div className="mt-3 flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-900">
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700 mt-0.5" />
+                    <span>{restoreSuccessMsg}</span>
+                  </div>
+                )}
 
                 {errorMsg && (
                   <div className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-800">
