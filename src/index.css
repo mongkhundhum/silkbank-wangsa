@@ -1,0 +1,269 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Prompt", system-ui, sans-serif;
+  --font-display: "Prompt", system-ui, sans-serif;
+  --font-mono: "Prompt", system-ui, sans-serif;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--font-sans);
+    background-color: #f9f6f0;
+    color: #1c1917;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: #f9f6f0;
+    color: #1c1917;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6,
+  button,
+  input,
+  select,
+  textarea,
+  th,
+  td,
+  code,
+  pre,
+  svg,
+  text,
+  tspan {
+    font-family: var(--font-sans);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Thai Khit Woven Silk Geometric Trim (เชิงผ้าไหมลายขิด) */
+.silk-khit-trim {
+  height: 6px;
+  width: 100%;
+  background-color: #1b365d;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='6' viewBox='0 0 32 6'%3E%3Crect width='32' height='6' fill='%231B365D'/%3E%3Cpolygon points='16,0 20,3 16,6 12,3' fill='%23D49B27'/%3E%3Cpolygon points='0,3 4,0 8,3 4,6' fill='%2388294B'/%3E%3Cpolygon points='24,3 28,0 32,3 28,6' fill='%2388294B'/%3E%3Crect x='9' y='2' width='2' height='2' fill='%23F4D58D'/%3E%3Crect x='21' y='2' width='2' height='2' fill='%23F4D58D'/%3E%3C/svg%3E");
+  background-repeat: repeat-x;
+}
+
+/* Subtle Raw Silk Cross-Weave Surface Texture */
+.silk-weave-surface {
+  background-color: #fcfaf5;
+  background-image:
+    repeating-linear-gradient(
+      45deg,
+      rgba(184, 122, 20, 0.03) 0px,
+      rgba(184, 122, 20, 0.03) 1px,
+      transparent 1px,
+      transparent 9px
+    ),
+    repeating-linear-gradient(
+      -45deg,
+      rgba(27, 54, 93, 0.025) 0px,
+      rgba(27, 54, 93, 0.025) 1px,
+      transparent 1px,
+      transparent 9px
+    );
+}
+
+/* Royal Indigo + Mudmee Silk Accent Header Gradient */
+.silk-hero-surface {
+  background-color: #1b365d;
+  background-image:
+    radial-gradient(circle at 85% 20%, rgba(212, 155, 39, 0.24), transparent 55%),
+    radial-gradient(circle at 15% 85%, rgba(136, 41, 75, 0.35), transparent 50%),
+    repeating-linear-gradient(
+      45deg,
+      rgba(255, 255, 255, 0.03) 0px,
+      rgba(255, 255, 255, 0.03) 1px,
+      transparent 1px,
+      transparent 10px
+    );
+}
+
+/* Custom Smooth Rounded Scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #f5efe2;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb {
+  background: #d4c4a6;
+  border-radius: 9999px;
+  border: 2px solid #f5efe2;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #b89b6a;
+}
+
+/* Silk Card Hover Polish & Soft Elevation */
+.silk-card {
+  box-shadow: 0 2px 10px -3px rgba(27, 54, 93, 0.05);
+  transition: border-color 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.silk-card:hover {
+  border-color: #d4b98c;
+  box-shadow: 0 12px 26px -10px rgba(27, 54, 93, 0.12);
+  transform: translateY(-2px);
+}
+
+/* Official Google Sign-In Material Button Style */
+.gsi-material-button {
+  -moz-user-select: none;
+  -webkit-user-select: none;
+  -ms-user-select: none;
+  -webkit-appearance: none;
+  background-color: #ffffff;
+  background-image: none;
+  border: 1px solid #d6d3d1;
+  border-radius: 12px;
+  box-sizing: border-box;
+  color: #1c1917;
+  cursor: pointer;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 500;
+  height: 40px;
+  letter-spacing: 0.15px;
+  outline: none;
+  overflow: hidden;
+  padding: 0 14px;
+  position: relative;
+  text-align: center;
+  transition: background-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  vertical-align: middle;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.gsi-material-button:hover:not(:disabled) {
+  background-color: #f5f5f4;
+  border-color: #a8a29e;
+}
+
+.gsi-material-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.gsi-material-button-content-wrapper {
+  align-items: center;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  height: 100%;
+  justify-content: center;
+  position: relative;
+  width: 100%;
+  gap: 10px;
+}
+
+.gsi-material-button-icon {
+  height: 18px;
+  width: 18px;
+  min-width: 18px;
+}
+
+/* Print Layout for Receipts (Thermal 80mm / A4), Member ID Cards, Passbooks, and Official Reports */
+@media print {
+  @page {
+    size: A4;
+    margin: 10mm;
+  }
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  html,
+  body,
+  #root {
+    background: #ffffff !important;
+    color: #000000 !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    display: block !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  body.has-print-modal .app-print-background {
+    display: none !important;
+  }
+  .print-modal-reset {
+    position: static !important;
+    inset: auto !important;
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+  .print-modal-card {
+    max-width: none !important;
+    width: 100% !important;
+    border: none !important;
+    box-shadow: none !important;
+    margin: 0 !important;
+    overflow: visible !important;
+  }
+  .print-visible {
+    overflow: visible !important;
+    max-height: none !important;
+    height: auto !important;
+  }
+  .print-thermal {
+    width: 78mm !important;
+    max-width: 78mm !important;
+    margin: 0 auto !important;
+    padding: 4mm !important;
+    font-size: 11px !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+  .print-a4 {
+    width: 100% !important;
+    max-width: 190mm !important;
+    margin: 0 auto !important;
+    padding: 4mm !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+  .id-card-cr80 {
+    width: 85.6mm !important;
+    height: 54mm !important;
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+}
+

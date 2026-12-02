@@ -1,0 +1,969 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  BookOpen,
+  Camera,
+  Check,
+  Copy,
+  CreditCard,
+  Eye,
+  EyeOff,
+  Printer,
+  Search,
+  Trash2,
+  User as UserIcon,
+  UserPlus,
+  X,
+} from 'lucide-react';
+import { QRCodeSVG } from 'qrcode.react';
+import { Member, MemberRole, SilkBankData, UserRole } from '../types/silkBank';
+import { resolveBankProfile } from '../data/wangHinSaSeed';
+import { MemberIdCardModal } from './MemberIdCardModal';
+import { PassbookPrintModal } from './PassbookPrintModal';
+import {
+  buildMemberSearchUrl,
+  formatBaht,
+  formatThaiDate,
+  maskNationalId,
+} from '../utils/analytics';
+import {
+  compressMemberPhotoFile,
+  sanitizeMemberPhotoUrl,
+} from '../utils/imageHelper';
+
+interface MembersPassbookViewProps {
+  data: SilkBankData;
+  userRole: UserRole;
+  initialMemberQuery?: string;
+  boundMemberCode?: string;
+  onAddMember: (member: Member) => void;
+  onUpdateMemberPhoto?: (memberId: string, photoUrl: string | undefined) => void;
+}
+
+export const MembersPassbookView: React.FC<MembersPassbookViewProps> = ({
+  data,
+  userRole,
+  initialMemberQuery = '',
+  boundMemberCode,
+  onAddMember,
+  onUpdateMemberPhoto,
+}) => {
+  const isMemberSelfOnly = Boolean(
+    userRole === 'MEMBER' && boundMemberCode && boundMemberCode.trim()
+  );
+  const [searchQuery, setSearchQuery] = useState(initialMemberQuery);
+  const [roleFilter, setRoleFilter] = useState<'ALL' | MemberRole>('ALL');
+  const [selectedMemberId, setSelectedMemberId] = useState<string>(() => {
+    if (initialMemberQuery) {
+      const q = initialMemberQuery.toLowerCase();
+      const matched = data.members.find(
+        (m) =>
+          m.memberCode.toLowerCase() === q ||
+          m.id.toLowerCase() === q ||
+          m.fullName.toLowerCase().includes(q)
+      );
+      if (matched) return matched.id;
+    }
+    return data.members[0]?.id || '';
+  });
+  const [showFullNid, setShowFullNid] = useState(false);
+  const [isAddOpen, setIsAddOpen] = useState(false);
+  const [idCardMember, setIdCardMember] = useState<Member | null>(null);
+  const [isPassbookPrintOpen, setIsPassbookPrintOpen] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  useEffect(() => {
+    if (initialMemberQuery) {
+      const q = initialMemberQuery.toLowerCase();
+      const matched = data.members.find(
+        (m) =>
+          m.memberCode.toLowerCase() === q ||
+          m.id.toLowerCase() === q ||
+          m.fullName.toLowerCase().includes(q)
+      );
+      if (matched) {
+        setSelectedMemberId(matched.id);
+        return;
+      }
+    }
+    if (data.members.length === 0) {
+      if (selectedMemberId !== '') setSelectedMemberId('');
+    } else if (!data.members.some((m) => m.id === selectedMemberId)) {
+      setSelectedMemberId(data.members[0].id);
+    }
+  }, [data.members, initialMemberQuery, selectedMemberId]);
+
+  const bp = useMemo(
+    () => resolveBankProfile(data.bankProfile),
+    [data.bankProfile]
+  );
+
+  // New Member Form State
+  const [fullName, setFullName] = useState('');
+  const [nationalId, setNationalId] = useState('');
+  const [phone, setPhone] = useState('');
+  const [village, setVillage] = useState(bp.address);
+  const [subDistrict, setSubDistrict] = useState(bp.subDistrict);
+  const [district, setDistrict] = useState(bp.district);
+  const [memberRole, setMemberRole] = useState<MemberRole>('ผู้ผลิตเส้นไหม');
+  const [communityGroup, setCommunityGroup] = useState(bp.organizationName);
+  const [newMemberPhotoUrl, setNewMemberPhotoUrl] = useState<string | undefined>(
+    undefined
+  );
+  const [photoUploadError, setPhotoUploadError] = useState<string | null>(null);
+  const [isCompressingPhoto, setIsCompressingPhoto] = useState(false);
+
+  const filteredMembers = useMemo(() => {
+    return data.members.filter((m) => {
+      if (roleFilter !== 'ALL' && m.role !== roleFilter) return false;
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase();
+        return (
+          m.fullName.toLowerCase().includes(q) ||
+          m.memberCode.toLowerCase().includes(q) ||
+          m.village.toLowerCase().includes(q) ||
+          m.phone.includes(q)
+        );
+      }
+      return true;
+    });
+  }, [data.members, roleFilter, searchQuery]);
+
+  const activeMember = useMemo(() => {
+    if (isMemberSelfOnly && boundMemberCode) {
+      const own = data.members.find(
+        (m) => m.memberCode.toLowerCase() === boundMemberCode.toLowerCase()
+      );
+      if (own) return own;
+    }
+    return (
+      data.members.find((m) => m.id === selectedMemberId) || data.members[0]
+    );
+  }, [boundMemberCode, data.members, isMemberSelfOnly, selectedMemberId]);
+
+  // Passbook calculations for selected member
+  const passbookData = useMemo(() => {
+    if (!activeMember) {
+      return {
+        depositedKg: 0,
+        depositedValue: 0,
+        totalSalesIncome: 0,
+        outstandingLoanBaht: 0,
+        ledger: [] as Array<{
+          id: string;
+          date: string;
+          receiptNo: string;
+          desc: string;
+          productName: string;
+          inKg: number;
+          outKg: number;
+          amountBaht: number;
+          runningDepositKg: number;
+          statusNote: string;
+        }>,
+      };
+    }
+
+    const memberTxs = [...data.transactions]
+      .filter((t) => t.memberId === activeMember.id)
+      .sort((a, b) => a.date.localeCompare(b.date));
+
+    let runningDepositKg = 0;
+    let totalSalesIncome = 0;
+    let outstandingLoanBaht = 0;
+    let depositedValue = 0;
+
+    const ledger = memberTxs.map((tx) => {
+      const prod = data.products.find((p) => p.id === tx.productId);
+      let inKg = 0;
+      let outKg = 0;
+
+      if (tx.type === 'INBOUND') {
+        if (tx.subType === 'ฝากไว้เฉยๆ' || tx.subType === 'ฝากค้ำประกัน') {
+          inKg = tx.weightKg;
+          runningDepositKg += tx.weightKg;
+          depositedValue += tx.totalValue;
+        } else {
+          // ขายขาดให้ธนาคาร
+          inKg = tx.weightKg;
+          totalSalesIncome += tx.totalValue;
+        }
+      } else {
+        outKg = tx.weightKg;
+        if (tx.subType === 'ถอนคืนจากยอดฝาก') {
+          runningDepositKg = Math.max(0, runningDepositKg - tx.weightKg);
+        }
+        if (
+          tx.subType.startsWith('ยืมวัตถุดิบ') &&
+          tx.repaymentStatus !== 'ชำระคืนแล้ว'
+        ) {
+          outstandingLoanBaht += Math.max(0, tx.totalValue - tx.repaidAmount);
+        }
+      }
+
+      return {
+        id: tx.id,
+        date: tx.date,
+        receiptNo: tx.receiptNo,
+        desc: tx.subType,
+        productName: prod?.name || tx.productId,
+        inKg,
+        outKg,
+        amountBaht: tx.totalValue,
+        runningDepositKg,
+        statusNote:
+          tx.repaymentStatus === 'ไม่มียอดค้าง'
+            ? '-'
+            : tx.repaymentMethod === 'ผ้าไหมทอเสร็จ'
+            ? `${tx.repaymentStatus} (ผ้าไหมทอเสร็จ${
+                tx.repaidFabricDetail ? `: ${tx.repaidFabricDetail}` : ''
+              })`
+            : tx.repaymentStatus,
+      };
+    });
+
+    return {
+      depositedKg: runningDepositKg,
+      depositedValue,
+      totalSalesIncome,
+      outstandingLoanBaht,
+      ledger,
+    };
+  }, [activeMember, data.products, data.transactions]);
+
+  const handleCreateMember = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!fullName.trim()) return;
+    const nextCode = `WHS-${String(data.members.length + 1).padStart(3, '0')}`;
+    const newMember: Member = {
+      id: `mem-${Date.now()}`,
+      memberCode: nextCode,
+      fullName: fullName.trim(),
+      nationalId: nationalId.trim() || '0000000000000',
+      phone: phone.trim() || '-',
+      village,
+      subDistrict,
+      district,
+      role: memberRole,
+      communityGroup,
+      joinedDate: new Date().toISOString().slice(0, 10),
+      status: 'ใช้งาน',
+      photoUrl: newMemberPhotoUrl,
+    };
+    onAddMember(newMember);
+    setSelectedMemberId(newMember.id);
+    setFullName('');
+    setNationalId('');
+    setPhone('');
+    setNewMemberPhotoUrl(undefined);
+    setPhotoUploadError(null);
+    setIsAddOpen(false);
+  };
+
+  const handleProfilePhotoChange = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    memberId: string
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !onUpdateMemberPhoto) return;
+    setPhotoUploadError(null);
+    setIsCompressingPhoto(true);
+    try {
+      const compressed = await compressMemberPhotoFile(file);
+      onUpdateMemberPhoto(memberId, compressed);
+    } catch (err) {
+      setPhotoUploadError(
+        err instanceof Error ? err.message : 'ไม่สามารถอัปโหลดรูปภาพได้'
+      );
+    } finally {
+      setIsCompressingPhoto(false);
+    }
+  };
+
+  const handleNewMemberPhotoChange = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setPhotoUploadError(null);
+    setIsCompressingPhoto(true);
+    try {
+      const compressed = await compressMemberPhotoFile(file);
+      setNewMemberPhotoUrl(compressed);
+    } catch (err) {
+      setPhotoUploadError(
+        err instanceof Error ? err.message : 'ไม่สามารถอัปโหลดรูปภาพได้'
+      );
+    } finally {
+      setIsCompressingPhoto(false);
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Header */}
+      <div className="no-print flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 className="text-xl font-bold text-stone-900">
+            {isMemberSelfOnly
+              ? `สมุดบัญชีธนาคารไหมของฉัน (${boundMemberCode})`
+              : 'ทะเบียนสมาชิกและสมุดบัญชีรายบุคคล (Member Passbook)'}
+          </h2>
+          <p className="text-xs text-stone-500">
+            {isMemberSelfOnly
+              ? 'ตรวจสอบยอดฝากเส้นไหม ยอดยืมค้างชำระ และพิมพ์บัตรสมาชิก QR ของคุณ'
+              : 'ตรวจสอบประวัติสมาชิก เกษตรกรผู้ผลิต กลุ่มทอผ้า ยอดฝากเส้นไหม และยอดยืมคงค้างรายบุคคล'}
+          </p>
+        </div>
+        {userRole === 'COMMITTEE' && (
+          <button
+            type="button"
+            onClick={() => setIsAddOpen(true)}
+            className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl bg-[#1B365D] px-4 py-2 text-sm font-medium text-white shadow-xs hover:bg-[#142947] active:scale-[0.98] transition-all whitespace-nowrap"
+          >
+            <UserPlus className="h-4 w-4" />
+            ขึ้นทะเบียนสมาชิกใหม่
+          </button>
+        )}
+      </div>
+
+      {/* Main Split: Member List (Left) + Member Passbook (Right) */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
+        {/* Member Directory (hidden when MEMBER account is bound to a specific memberCode) */}
+        {!isMemberSelfOnly && (
+        <div className="no-print lg:col-span-5 rounded-2xl border border-[#E6DEC8] bg-white overflow-hidden shadow-2xs">
+          <div className="border-b border-[#E6DEC8] p-4 space-y-3">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="ค้นหาชื่อ, รหัสสมาชิก, หมู่บ้าน..."
+                className="min-h-[38px] w-full rounded-xl border border-stone-300 pl-9 pr-8 text-sm focus:border-[#1B365D] focus:outline-none"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-0.5 text-stone-400 hover:bg-stone-100 hover:text-stone-700"
+                  aria-label="ล้างคำค้นหา"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap gap-1 rounded-xl bg-stone-100 p-1">
+              {[
+                { id: 'ALL', label: 'ทั้งหมด' },
+                { id: 'ผู้ผลิตเส้นไหม', label: 'ผู้ผลิตไหม' },
+                { id: 'ผู้รับซื้อ-ผู้ทอ', label: 'ผู้ทอผ้า' },
+                { id: 'ทั้งสองอย่าง', label: 'ผลิต & ทอ' },
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setRoleFilter(tab.id as typeof roleFilter)}
+                  className={`flex-1 min-h-[32px] rounded-lg px-2 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
+                    roleFilter === tab.id
+                      ? 'bg-white text-stone-900 shadow-xs'
+                      : 'text-stone-600 hover:text-stone-900'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="max-h-[540px] divide-y divide-stone-100 overflow-y-auto">
+            {filteredMembers.length === 0 ? (
+              <div className="px-4 py-10 text-center">
+                <p className="text-sm font-medium text-stone-700">
+                  {data.members.length === 0
+                    ? 'ยังไม่มีข้อมูลสมาชิกในระบบ'
+                    : 'ไม่พบรายชื่อสมาชิกที่ค้นหา'}
+                </p>
+                <p className="mt-1 text-xs text-stone-500">
+                  {data.members.length === 0
+                    ? 'กรุณาขึ้นทะเบียนสมาชิกคนแรกเพื่อเปิดสมุดบัญชีและออกบัตร QR'
+                    : 'ลองเปลี่ยนคำค้นหาหรือตัวกรองบทบาท'}
+                </p>
+                {data.members.length === 0 && userRole === 'COMMITTEE' && (
+                  <button
+                    type="button"
+                    onClick={() => setIsAddOpen(true)}
+                    className="mt-3 inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-[#1B365D] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#142947]"
+                  >
+                    <UserPlus className="h-3.5 w-3.5" />
+                    ขึ้นทะเบียนสมาชิกคนแรก
+                  </button>
+                )}
+              </div>
+            ) : (
+              filteredMembers.map((m) => {
+                const isSelected = activeMember?.id === m.id;
+                const thumbUrl = sanitizeMemberPhotoUrl(m.photoUrl);
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setSelectedMemberId(m.id)}
+                    className={`flex w-full items-center gap-3 text-left px-4 py-3.5 transition-colors ${
+                      isSelected
+                        ? 'bg-[#FCF9F2] ring-1 ring-inset ring-[#1B365D]/25'
+                        : 'hover:bg-stone-50'
+                    }`}
+                  >
+                    <div className="h-10 w-10 shrink-0 overflow-hidden rounded-xl border border-[#E6DEC8] bg-[#FCF9F2] flex items-center justify-center">
+                      {thumbUrl ? (
+                        <img
+                          src={thumbUrl}
+                          alt={m.fullName}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <UserIcon className="h-5 w-5 text-[#1B365D]/40" />
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="font-semibold text-sm text-stone-900 truncate">
+                          {m.fullName}
+                        </p>
+                        <span className="font-mono text-xs font-medium text-[#1B365D] shrink-0">
+                          {m.memberCode}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-xs text-stone-600 truncate">
+                        {m.role} · {m.village} {m.subDistrict}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-stone-400 truncate">
+                        โทร {m.phone} · {m.communityGroup}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+        )}
+
+        {/* Member Passbook */}
+        <div
+          className={`${
+            isMemberSelfOnly ? 'lg:col-span-12' : 'lg:col-span-7'
+          } overflow-hidden rounded-2xl border border-[#E6DEC8] bg-white shadow-2xs ${
+            idCardMember ? 'no-print' : ''
+          }`}
+        >
+          <div className="silk-khit-trim" aria-hidden="true" />
+          <div className="p-5 sm:p-6">
+          {activeMember ? (
+            <div>
+              <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E6DEC8] pb-4">
+                <div className="flex min-w-0 flex-1 items-start gap-4">
+                  {/* Member Portrait Avatar */}
+                  <div className="flex flex-col items-center gap-1.5 shrink-0">
+                    <div className="h-24 w-20 overflow-hidden rounded-2xl border border-[#D4B98C] bg-[#FCF9F2] flex items-center justify-center shadow-2xs">
+                      {sanitizeMemberPhotoUrl(activeMember.photoUrl) ? (
+                        <img
+                          src={sanitizeMemberPhotoUrl(activeMember.photoUrl) || ''}
+                          alt={activeMember.fullName}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <div className="flex flex-col items-center text-stone-400">
+                          <UserIcon className="h-7 w-7 text-[#1B365D]/35" />
+                          <span className="mt-1 text-[9px]">ไม่มีรูปถ่าย</span>
+                        </div>
+                      )}
+                    </div>
+                    {userRole === 'COMMITTEE' && onUpdateMemberPhoto && (
+                      <div className="no-print flex items-center gap-1">
+                        <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#D9CEB8] bg-white px-2 py-1 text-[10px] font-medium text-[#1B365D] hover:bg-[#FCF9F2]">
+                          <Camera className="h-3 w-3 text-[#B87A14]" />
+                          <span>
+                            {isCompressingPhoto
+                              ? 'กำลังย่อ...'
+                              : activeMember.photoUrl
+                              ? 'เปลี่ยนรูป'
+                              : 'อัปโหลดรูป'}
+                          </span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            disabled={isCompressingPhoto}
+                            onChange={(e) =>
+                              handleProfilePhotoChange(e, activeMember.id)
+                            }
+                            className="hidden"
+                          />
+                        </label>
+                        {activeMember.photoUrl && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onUpdateMemberPhoto(activeMember.id, undefined)
+                            }
+                            className="rounded-lg p-1 text-stone-400 hover:bg-red-50 hover:text-red-700"
+                            title="ลบรูปถ่าย"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 text-xs font-medium text-[#92400E]">
+                      <BookOpen className="h-4 w-4" />
+                      <span>สมุดบัญชีธนาคารไหมรายบุคคล</span>
+                    </div>
+                    <h3 className="mt-1 text-lg font-bold text-stone-900">
+                      {activeMember.fullName}
+                    </h3>
+                    <p className="mt-0.5 text-xs text-stone-600">
+                      รหัสสมาชิก{' '}
+                      <span className="font-mono font-semibold text-stone-900">
+                        {activeMember.memberCode}
+                      </span>{' '}
+                      · {activeMember.role} · {activeMember.village}{' '}
+                      {activeMember.subDistrict} {activeMember.district}
+                    </p>
+                    <div className="mt-1 flex items-center gap-2 text-xs text-stone-500">
+                      <span>
+                        เลขบัตรประชาชน:{' '}
+                        <span className="font-mono">
+                          {userRole === 'COMMITTEE' && showFullNid
+                            ? activeMember.nationalId
+                            : maskNationalId(activeMember.nationalId)}
+                        </span>
+                      </span>
+                      {userRole === 'COMMITTEE' && (
+                        <button
+                          type="button"
+                          onClick={() => setShowFullNid((v) => !v)}
+                          className="no-print inline-flex items-center gap-1 text-[#1B365D] hover:underline"
+                        >
+                          {showFullNid ? (
+                            <>
+                              <EyeOff className="h-3 w-3" /> ซ่อน
+                            </>
+                          ) : (
+                            <>
+                              <Eye className="h-3 w-3" /> แสดงเต็ม
+                            </>
+                          )}
+                        </button>
+                      )}
+                    </div>
+
+                    {photoUploadError && (
+                      <p className="no-print mt-1.5 text-[11px] font-medium text-red-700">
+                        {photoUploadError}
+                      </p>
+                    )}
+
+                    <div className="no-print mt-3 flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setIdCardMember(activeMember)}
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#1B365D] px-3.5 py-1.5 text-xs font-medium text-white shadow-xs hover:bg-[#142947] active:scale-[0.98] transition-all whitespace-nowrap"
+                      >
+                        <CreditCard className="h-3.5 w-3.5 text-[#F4D58D]" />
+                        ออกบัตรสมาชิก (หน้า-หลัง)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setIsPassbookPrintOpen(true)}
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3.5 py-1.5 text-xs font-medium text-stone-800 hover:bg-stone-50 active:scale-[0.98] transition-all whitespace-nowrap"
+                      >
+                        <Printer className="h-3.5 w-3.5" />
+                        พิมพ์สมุดบัญชี
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Scannable Member QR Profile Card */}
+                <div className="flex flex-col items-center rounded-2xl border border-[#E6DEC8] bg-[#FCF9F2] p-3 text-center shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setIdCardMember(activeMember)}
+                    className="rounded-xl border border-[#D4B98C] bg-white p-1.5 shadow-2xs transition-transform hover:scale-[1.03]"
+                    title="คลิกเพื่อเปิดบัตรประจำตัวสมาชิก (หน้า-หลัง) พร้อม QR Code"
+                  >
+                    <QRCodeSVG
+                      value={buildMemberSearchUrl(activeMember.memberCode)}
+                      size={74}
+                      level="M"
+                      fgColor="#1B365D"
+                      bgColor="#ffffff"
+                    />
+                  </button>
+                  <span className="mt-1.5 font-mono text-[10px] font-semibold text-[#1B365D] tabular-nums">
+                    QR {activeMember.memberCode}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const url = buildMemberSearchUrl(activeMember.memberCode);
+                      try {
+                        await navigator.clipboard.writeText(url);
+                        setCopiedLink(true);
+                        setTimeout(() => setCopiedLink(false), 2000);
+                      } catch {
+                        // Clipboard blocked silently in restricted context
+                      }
+                    }}
+                    className="no-print mt-0.5 inline-flex items-center gap-1 text-[10px] text-stone-500 hover:text-[#1B365D]"
+                  >
+                    {copiedLink ? (
+                      <>
+                        <Check className="h-3 w-3 text-emerald-700" />
+                        <span className="text-emerald-700 font-medium">คัดลอกแล้ว</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3 w-3" />
+                        <span>คัดลอกลิงก์ค้นหา</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              {/* Passbook Balances */}
+              <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="rounded-lg border border-[#E6DEC8] bg-[#FCF9F2] p-3.5">
+                  <p className="text-xs text-stone-500">ยอดฝากเส้นไหมคงเหลือ</p>
+                  <p className="mt-1 font-mono text-lg font-bold text-stone-900 tabular-nums">
+                    {passbookData.depositedKg.toFixed(1)} กก.
+                  </p>
+                  <p className="text-[11px] text-stone-500 tabular-nums">
+                    มูลค่าฝาก {formatBaht(passbookData.depositedValue)} บาท
+                  </p>
+                </div>
+
+                <div className="rounded-lg border border-[#E6DEC8] bg-[#FCF9F2] p-3.5">
+                  <p className="text-xs text-stone-500">ยอดยืมค้างชำระ</p>
+                  <p
+                    className={`mt-1 font-mono text-lg font-bold tabular-nums ${
+                      passbookData.outstandingLoanBaht > 0
+                        ? 'text-red-700'
+                        : 'text-emerald-800'
+                    }`}
+                  >
+                    {formatBaht(passbookData.outstandingLoanBaht)} บาท
+                  </p>
+                  <p className="text-[11px] text-stone-500">
+                    {passbookData.outstandingLoanBaht > 0
+                      ? 'มียอดรอส่งคืนธนาคาร'
+                      : 'ไม่มีภาระหนี้ค้าง'}
+                  </p>
+                </div>
+
+                <div className="rounded-lg border border-[#E6DEC8] bg-[#FCF9F2] p-3.5">
+                  <p className="text-xs text-stone-500">รายได้ขายไหมสะสม</p>
+                  <p className="mt-1 font-mono text-lg font-bold text-stone-900 tabular-nums">
+                    {formatBaht(passbookData.totalSalesIncome)} บาท
+                  </p>
+                  <p className="text-[11px] text-stone-500">
+                    สมาชิกตั้งแต่ {formatThaiDate(activeMember.joinedDate)}
+                  </p>
+                </div>
+              </div>
+
+              {/* Passbook Ledger Table */}
+              <div className="mt-5 overflow-x-auto rounded-lg border border-[#E6DEC8]">
+                <table className="w-full min-w-[580px] border-collapse text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-[#E6DEC8] bg-[#FCF9F2] font-semibold text-stone-600">
+                      <th className="px-3 py-2.5">วันที่ / เลขที่</th>
+                      <th className="px-3 py-2.5">รายการ / ชนิดเส้นไหม</th>
+                      <th className="px-3 py-2.5 text-right">รับเข้า/ฝาก</th>
+                      <th className="px-3 py-2.5 text-right">เบิก/ยืม</th>
+                      <th className="px-3 py-2.5 text-right">มูลค่า (บาท)</th>
+                      <th className="px-3 py-2.5">สถานะคืน</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-stone-100">
+                    {passbookData.ledger.length === 0 ? (
+                      <tr>
+                        <td
+                          colSpan={6}
+                          className="px-3 py-8 text-center text-stone-500"
+                        >
+                          ยังไม่มีประวัติธุรกรรมในสมุดบัญชี
+                        </td>
+                      </tr>
+                    ) : (
+                      passbookData.ledger.map((row) => (
+                        <tr key={row.id}>
+                          <td className="px-3 py-2.5 tabular-nums">
+                            <p className="font-medium text-stone-900">
+                              {formatThaiDate(row.date)}
+                            </p>
+                            <p className="font-mono text-[11px] text-stone-400">
+                              {row.receiptNo}
+                            </p>
+                          </td>
+                          <td className="px-3 py-2.5">
+                            <p className="font-medium text-stone-800">
+                              {row.desc}
+                            </p>
+                            <p className="text-[11px] text-stone-500">
+                              {row.productName}
+                            </p>
+                          </td>
+                          <td className="px-3 py-2.5 text-right font-mono font-medium text-emerald-800 tabular-nums">
+                            {row.inKg > 0 ? `+${row.inKg.toFixed(1)} กก.` : '-'}
+                          </td>
+                          <td className="px-3 py-2.5 text-right font-mono font-medium text-amber-800 tabular-nums">
+                            {row.outKg > 0 ? `-${row.outKg.toFixed(1)} กก.` : '-'}
+                          </td>
+                          <td className="px-3 py-2.5 text-right font-mono font-semibold text-stone-900 tabular-nums">
+                            {formatBaht(row.amountBaht)}
+                          </td>
+                          <td className="px-3 py-2.5 text-stone-600">
+                            {row.statusNote}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : (
+            <div className="py-12 text-center">
+              <p className="text-sm font-medium text-stone-700">
+                {data.members.length === 0
+                  ? 'ยังไม่มีข้อมูลสมาชิกในธนาคารไหม'
+                  : 'กรุณาเลือกสมาชิกจากรายชื่อด้านซ้าย'}
+              </p>
+              <p className="mt-1 text-xs text-stone-500">
+                {data.members.length === 0
+                  ? 'เมื่อขึ้นทะเบียนสมาชิกแล้ว สมุดบัญชี บัตรสมาชิก QR และยอดรับฝาก-ยืมจะแสดงที่นี่'
+                  : 'คลิกที่รายชื่อสมาชิกเพื่อเปิดดูสมุดบัญชีและบัตรประจำตัว'}
+              </p>
+            </div>
+          )}
+          </div>
+        </div>
+      </div>
+
+      {/* Add Member Modal */}
+      {isAddOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/50 p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-lg rounded-xl border border-[#E6DEC8] bg-white p-6 shadow-xl">
+            <div className="flex items-center justify-between border-b border-[#E6DEC8] pb-3">
+              <h3 className="text-base font-semibold text-stone-900">
+                ขึ้นทะเบียนสมาชิก / เกษตรกร / กลุ่มทอผ้าใหม่
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsAddOpen(false)}
+                className="rounded-lg p-1 text-stone-400 hover:text-stone-700"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form onSubmit={handleCreateMember} className="mt-4 space-y-3">
+              <div className="flex items-center gap-3 rounded-2xl border border-[#E6DEC8] bg-[#FCF9F2] p-3">
+                <div className="h-16 w-14 shrink-0 overflow-hidden rounded-xl border border-[#D4B98C] bg-white flex items-center justify-center">
+                  {newMemberPhotoUrl ? (
+                    <img
+                      src={newMemberPhotoUrl}
+                      alt="รูปสมาชิกใหม่"
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <UserIcon className="h-6 w-6 text-[#1B365D]/35" />
+                  )}
+                </div>
+                <div className="flex-1 text-xs">
+                  <p className="font-medium text-[#1B365D]">รูปถ่ายประจำตัวสมาชิก (ไม่บังคับ)</p>
+                  <p className="text-[11px] text-stone-500">
+                    ระบบจะย่อขนาดอัตโนมัติเพื่อบันทึกลง Google Sheet และใช้แสดงทุกเครื่อง
+                  </p>
+                  <div className="mt-1.5 flex items-center gap-2">
+                    <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#D9CEB8] bg-white px-2.5 py-1 text-[11px] font-medium text-[#1B365D] hover:bg-stone-50">
+                      <Camera className="h-3 w-3 text-[#B87A14]" />
+                      <span>{newMemberPhotoUrl ? 'เปลี่ยนรูป' : 'เลือกรูปภาพ'}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        disabled={isCompressingPhoto}
+                        onChange={handleNewMemberPhotoChange}
+                        className="hidden"
+                      />
+                    </label>
+                    {newMemberPhotoUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setNewMemberPhotoUrl(undefined)}
+                        className="text-[11px] text-stone-500 hover:text-red-700 underline"
+                      >
+                        ลบรูป
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-stone-700">
+                  ชื่อ-นามสกุล หรือ ชื่อกลุ่มทอผ้า
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  placeholder="เช่น นางสมพร ใจดี"
+                  className="mt-1 min-h-[40px] w-full rounded-xl border border-stone-300 px-3 text-sm"
+                />
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-medium text-stone-700">
+                    เลขบัตรประชาชน (13 หลัก)
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={13}
+                    value={nationalId}
+                    onChange={(e) => setNationalId(e.target.value)}
+                    placeholder="3410100xxxxxx"
+                    className="mt-1 min-h-[40px] w-full rounded-lg border border-stone-300 px-3 font-mono text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-stone-700">
+                    เบอร์ติดต่อ
+                  </label>
+                  <input
+                    type="text"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="08x-xxx-xxxx"
+                    className="mt-1 min-h-[40px] w-full rounded-lg border border-stone-300 px-3 text-sm"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="block text-xs font-medium text-stone-700">
+                    หมู่บ้าน
+                  </label>
+                  <input
+                    type="text"
+                    value={village}
+                    onChange={(e) => setVillage(e.target.value)}
+                    className="mt-1 min-h-[40px] w-full rounded-lg border border-stone-300 px-2.5 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-stone-700">
+                    ตำบล
+                  </label>
+                  <input
+                    type="text"
+                    value={subDistrict}
+                    onChange={(e) => setSubDistrict(e.target.value)}
+                    className="mt-1 min-h-[40px] w-full rounded-lg border border-stone-300 px-2.5 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-stone-700">
+                    อำเภอ
+                  </label>
+                  <input
+                    type="text"
+                    value={district}
+                    onChange={(e) => setDistrict(e.target.value)}
+                    className="mt-1 min-h-[40px] w-full rounded-lg border border-stone-300 px-2.5 text-xs"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-medium text-stone-700">
+                    บทบาทในธนาคารไหม
+                  </label>
+                  <select
+                    value={memberRole}
+                    onChange={(e) =>
+                      setMemberRole(e.target.value as MemberRole)
+                    }
+                    className="mt-1 min-h-[40px] w-full rounded-lg border border-stone-300 bg-white px-3 text-sm"
+                  >
+                    <option value="ผู้ผลิตเส้นไหม">ผู้ผลิตเส้นไหม</option>
+                    <option value="ผู้รับซื้อ-ผู้ทอ">ผู้รับซื้อ-ผู้ทอ</option>
+                    <option value="ทั้งสองอย่าง">ทั้งสองอย่าง</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-stone-700">
+                    สังกัดกลุ่มวิสาหกิจชุมชน
+                  </label>
+                  <input
+                    type="text"
+                    value={communityGroup}
+                    onChange={(e) => setCommunityGroup(e.target.value)}
+                    className="mt-1 min-h-[40px] w-full rounded-lg border border-stone-300 px-3 text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-stone-200">
+                <button
+                  type="button"
+                  onClick={() => setIsAddOpen(false)}
+                  className="min-h-[40px] rounded-lg border border-stone-300 bg-white px-4 py-2 text-xs font-medium text-stone-700"
+                >
+                  ยกเลิก
+                </button>
+                <button
+                  type="submit"
+                  className="min-h-[40px] rounded-lg bg-[#1E3A5F] px-4 py-2 text-xs font-medium text-white"
+                >
+                  บันทึกข้อมูลสมาชิก
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      {/* Member ID Card Modal (Front & Back) */}
+      <MemberIdCardModal
+        member={idCardMember}
+        bankProfile={bp}
+        canViewFullNationalId={userRole === 'COMMITTEE'}
+        canEditPhoto={userRole === 'COMMITTEE'}
+        onSaveMemberPhoto={onUpdateMemberPhoto}
+        onClose={() => setIdCardMember(null)}
+      />
+
+      {/* Member Passbook Print & Export Modal */}
+      <PassbookPrintModal
+        isOpen={isPassbookPrintOpen}
+        member={activeMember || null}
+        bankProfile={bp}
+        showFullNationalId={userRole === 'COMMITTEE' && showFullNid}
+        passbookData={passbookData}
+        onClose={() => setIsPassbookPrintOpen(false)}
+      />
+    </div>
+  );
+};
