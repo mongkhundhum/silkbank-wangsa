@@ -76,6 +76,17 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({
     }
   }, [isOpen, loadAccounts]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const isSheetBacked = isSheetConnected || hasGasConfigured;
@@ -195,13 +206,18 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({
 
   return (
     <div
-      className="no-print fixed inset-0 z-50 flex items-center justify-center bg-stone-900/50 p-4 overflow-y-auto backdrop-blur-[1px]"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) {
+          onClose();
+        }
+      }}
+      className="no-print fixed inset-0 z-50 flex items-center justify-center bg-stone-900/50 p-4 backdrop-blur-[1px]"
       role="dialog"
       aria-modal="true"
     >
-      <div className="my-6 w-full max-w-2xl rounded-3xl border border-[#E6DEC8] bg-white shadow-xl overflow-hidden">
-        <div className="silk-khit-trim" aria-hidden="true" />
-        <div className="flex items-center justify-between border-b border-[#E6DEC8] px-6 py-4">
+      <div className="flex max-h-[calc(100vh-2rem)] w-full max-w-2xl flex-col rounded-3xl border border-[#E6DEC8] bg-white shadow-xl overflow-hidden">
+        <div className="silk-khit-trim shrink-0" aria-hidden="true" />
+        <div className="flex shrink-0 items-center justify-between border-b border-[#E6DEC8] bg-white px-6 py-4">
           <div className="flex items-center gap-2.5">
             <Users className="h-5 w-5 text-[#1B365D]" />
             <div>
@@ -216,14 +232,15 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl p-1.5 text-stone-400 hover:bg-stone-100 hover:text-stone-700 transition-colors"
+            className="rounded-xl p-1.5 text-stone-500 hover:bg-stone-100 hover:text-stone-800 transition-colors"
             aria-label="ปิดหน้าต่าง"
+            title="ปิดหน้าต่าง (Esc)"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <div className="p-6 space-y-5">
+        <div className="flex-1 overflow-y-auto p-6 space-y-5">
           {/* Users Sheet Persistence Status Banner */}
           <div
             className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-xs ${
@@ -454,6 +471,16 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({
               )}
             </div>
           </div>
+        </div>
+
+        <div className="flex shrink-0 items-center justify-end border-t border-[#E6DEC8] bg-[#FCF9F2] px-6 py-3">
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-h-[38px] rounded-xl border border-[#D9CEB8] bg-white px-4 py-1.5 text-xs font-semibold text-[#1B365D] hover:bg-[#F3ECE0] transition-colors"
+          >
+            ปิดหน้าต่าง
+          </button>
         </div>
       </div>
     </div>

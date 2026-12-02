@@ -724,11 +724,11 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
       {/* Create Transaction Modal */}
       {isCreateModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/50 p-4 overflow-y-auto"
+          className="fixed inset-0 z-50 flex items-start justify-center bg-stone-900/50 p-4 overflow-y-auto"
           role="dialog"
           aria-modal="true"
         >
-          <div className="my-8 w-full max-w-2xl rounded-xl border border-stone-200 bg-white p-6 shadow-xl">
+          <div className="my-auto w-full max-w-2xl rounded-xl border border-stone-200 bg-white p-6 shadow-xl">
             <div className="flex items-center justify-between border-b border-stone-200 pb-4">
               <div>
                 <h3 className="text-lg font-semibold text-stone-900">
