@@ -84,6 +84,7 @@ import { UserManagementModal } from './components/UserManagementModal';
 import { ExportReportsView } from './components/ExportReportsView';
 import { ValuationPriceModal } from './components/ValuationPriceModal';
 import { BankSettingsView } from './components/BankSettingsView';
+import { SilkWeaveLoader } from './components/SilkWeaveLoader';
 
 type ActiveTab =
   | 'dashboard'
@@ -1502,24 +1503,36 @@ export default function App() {
     [data.bankProfile]
   );
 
+  useEffect(() => {
+    const activeBankName =
+      resolvedBankProfile.bankName || authStatus?.bankBranding?.bankName;
+    if (activeBankName && typeof document !== 'undefined') {
+      document.title = `${activeBankName} | Silk Bank Management System`;
+    }
+  }, [authStatus?.bankBranding?.bankName, resolvedBankProfile.bankName]);
+
   // Auth gate before entering workspace
   if (!authUser) {
     if (!authStatus) {
       return (
-        <div className="min-h-screen bg-[#F9F6F0] flex items-center justify-center p-6">
-          <div className="rounded-xl border border-[#E6DEC8] bg-white px-6 py-5 text-center shadow-sm">
-            <p className="text-sm font-semibold text-[#1B365D]">
-              {authInitError || 'กำลังเตรียมระบบธนาคารไหม...'}
-            </p>
-            {authInitError && (
-              <button
-                type="button"
-                onClick={refreshAuthStatus}
-                className="mt-3 rounded-lg bg-[#1B365D] px-4 py-2 text-xs font-medium text-white"
-              >
-                ลองเชื่อมต่อใหม่
-              </button>
-            )}
+        <div className="min-h-screen bg-[#F9F6F0] flex flex-col">
+          <div className="silk-khit-trim" aria-hidden="true" />
+          <div className="flex-1 flex items-center justify-center p-6">
+            <div className="w-full max-w-md rounded-2xl border border-[#E6DEC8] bg-white p-7 text-center shadow-lg">
+              <SilkWeaveLoader isError={Boolean(authInitError)} />
+              <p className="mt-4 text-sm font-semibold text-[#1B365D]">
+                {authInitError || 'กำลังเตรียมระบบธนาคารไหม...'}
+              </p>
+              {authInitError && (
+                <button
+                  type="button"
+                  onClick={refreshAuthStatus}
+                  className="mt-4 inline-flex min-h-[40px] items-center justify-center rounded-xl bg-[#1B365D] px-5 text-xs font-medium text-white hover:bg-[#142947]"
+                >
+                  ลองเชื่อมต่อใหม่
+                </button>
+              )}
+            </div>
           </div>
         </div>
       );
@@ -1534,25 +1547,21 @@ export default function App() {
     );
   }
 
-  // Wait for real Google Apps Script data before rendering Dashboard/Views (prevents mock data flash)
+  // Wait for initial workspace data before rendering Dashboard/Views
   if (!isInitialDataReady) {
     return (
       <div className="min-h-screen bg-[#F9F6F0] flex flex-col">
         <div className="silk-khit-trim" aria-hidden="true" />
         <div className="flex-1 flex items-center justify-center p-6">
           <div className="w-full max-w-md rounded-2xl border border-[#E6DEC8] bg-white p-7 text-center shadow-lg">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#1B365D] text-[#F4D58D]">
-              <RefreshCw
-                className={`h-5 w-5 ${initialGasLoadError ? '' : 'animate-spin'}`}
-              />
-            </div>
-            <h2 className="mt-4 font-display text-lg font-bold text-[#1B365D]">
+            <SilkWeaveLoader isError={Boolean(initialGasLoadError)} />
+            <h2 className="mt-4 font-display text-lg font-bold text-[#1B365D] [text-wrap:balance]">
               {authStatus?.bankBranding?.bankName || resolvedBankProfile.bankName}
             </h2>
             {initialGasLoadError ? (
               <>
                 <p className="mt-2 text-sm font-semibold text-red-700">
-                  ยังเชื่อมต่อข้อมูลจริงจาก Google Sheet ไม่สำเร็จ
+                  ไม่สามารถเชื่อมต่อฐานข้อมูลระบบได้ในขณะนี้
                 </p>
                 <p className="mt-1 text-xs text-stone-600 leading-relaxed">
                   {initialGasLoadError}
@@ -1567,7 +1576,7 @@ export default function App() {
                     className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl bg-[#1B365D] px-4 text-xs font-semibold text-white hover:bg-[#142947]"
                   >
                     <RefreshCw className="h-3.5 w-3.5" />
-                    ลองโหลดข้อมูลจาก Google Sheet อีกครั้ง
+                    ลองเชื่อมต่อใหม่อีกครั้ง
                   </button>
                   {userRole === 'COMMITTEE' && (
                     <button
@@ -1578,7 +1587,7 @@ export default function App() {
                       }}
                       className="inline-flex min-h-[40px] w-full items-center justify-center rounded-xl border border-[#D9CEB8] bg-white px-4 text-xs font-medium text-[#1B365D] hover:bg-[#F3ECE0]"
                     >
-                      เข้าไปตรวจสอบการตั้งค่า GAS / Google Sheet
+                      ตรวจสอบการตั้งค่าฐานข้อมูล
                     </button>
                   )}
                   <button
@@ -1593,10 +1602,10 @@ export default function App() {
             ) : (
               <>
                 <p className="mt-1.5 text-sm font-medium text-stone-700">
-                  กำลังเชื่อมต่อและโหลดข้อมูลจริงจาก Google Sheet...
+                  กำลังจัดเตรียมข้อมูลระบบ...
                 </p>
                 <p className="mt-1 text-xs text-stone-500">
-                  กรุณารอสักครู่ ระบบกำลังดึงข้อมูลสมาชิก สต็อก และธุรกรรมล่าสุด
+                  กรุณารอสักครู่ กำลังโหลดทะเบียนสมาชิก คลังเส้นไหม และรายการล่าสุด
                 </p>
               </>
             )}
