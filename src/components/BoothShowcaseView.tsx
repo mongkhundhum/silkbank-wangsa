@@ -169,6 +169,9 @@ export const BoothShowcaseView: React.FC<BoothShowcaseViewProps> = ({
   const [isTheaterFullscreen, setIsTheaterFullscreen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
+  const [periodCycleStep, setPeriodCycleStep] = useState(0);
+  const [videoProgressPct, setVideoProgressPct] = useState<number | null>(null);
+  const ytIframeRef = useRef<HTMLIFrameElement>(null);
 
   useEffect(() => {
     setPeriodMode(showcaseConfig.defaultPeriodMode || 'MONTHLY');
@@ -217,8 +220,8 @@ export const BoothShowcaseView: React.FC<BoothShowcaseViewProps> = ({
 
   const activeVideoRawUrl = localVideoUrl || showcaseConfig.video?.url || '';
   const parsedVideo = useMemo(
-    () => parseSafeVideoSource(activeVideoRawUrl),
-    [activeVideoRawUrl]
+    () => parseSafeVideoSource(activeVideoRawUrl, !isAutoPlaying),
+    [activeVideoRawUrl, isAutoPlaying]
   );
 
   const availableSlides = useMemo(() => {
@@ -243,63 +246,166 @@ export const BoothShowcaseView: React.FC<BoothShowcaseViewProps> = ({
     return window.location.origin;
   }, []);
 
-  // Auto-advance main slides (skip empty video slide when auto-playing)
+  const advanceToNextSlide = useCallback(() => {
+    setActiveSlideIndex((prev) => {
+      let next = (prev + 1) % availableSlides.length;
+      if (availableSlides[next]?.id === 'video' && parsedVideo.kind === 'none') {
+        next = (next + 1) % availableSlides.length;
+      }
+      return next;
+    });
+  }, [availableSlides, parsedVideo.kind]);
+
+  const perPhotoSec = 5;
+  const baseSlideSec = Math.max(5, showcaseConfig.slideIntervalSec || 12);
+  const perPeriodSec = Math.max(4, Math.round(baseSlideSec * 0.5));
+
+  // Reset sub-indices cleanly whenever entering a new slide
   useEffect(() => {
-    if (!isAutoPlaying || isSettingsOpen) return;
-    const intervalMs = Math.max(5, showcaseConfig.slideIntervalSec || 12) * 1000;
+    if (currentSlide.id === 'gallery') {
+      setGalleryIndex(0);
+    }
+    if (
+      (currentSlide.id === 'financials' || currentSlide.id === 'members_inventory') &&
+      showcaseConfig.autoCyclePeriod
+    ) {
+      setPeriodCycleStep(0);
+      setPeriodMode(PERIOD_SEQUENCE[0]);
+    }
+    if (currentSlide.id === 'video') {
+      setVideoProgressPct(null);
+    }
+  }, [activeSlideIndex, currentSlide.id, showcaseConfig.autoCyclePeriod]);
 
-    const timer = window.setInterval(() => {
-      setActiveSlideIndex((prev) => {
-        let next = (prev + 1) % availableSlides.length;
-        if (availableSlides[next]?.id === 'video' && parsedVideo.kind === 'none') {
-          next = (next + 1) % availableSlides.length;
-        }
-        return next;
-      });
-    }, intervalMs);
-
-    return () => window.clearInterval(timer);
-  }, [
-    isAutoPlaying,
-    isSettingsOpen,
-    showcaseConfig.slideIntervalSec,
-    availableSlides,
-    parsedVideo.kind,
-  ]);
-
-  // Auto-cycle DAILY -> MONTHLY -> YEARLY on financial/member slides
+  // Slide 1 (overview): advance after configured slide interval
   useEffect(() => {
-    if (!isAutoPlaying || !showcaseConfig.autoCyclePeriod || isSettingsOpen) return;
-    if (currentSlide.id !== 'financials' && currentSlide.id !== 'members_inventory') {
+    if (!isAutoPlaying || isSettingsOpen || currentSlide.id !== 'overview') return;
+    const timer = window.setTimeout(advanceToNextSlide, baseSlideSec * 1000);
+    return () => window.clearTimeout(timer);
+  }, [isAutoPlaying, isSettingsOpen, currentSlide.id, baseSlideSec, advanceToNextSlide]);
+
+  // Overview slide ambient photo rotation
+  useEffect(() => {
+    if (!isAutoPlaying || isSettingsOpen || currentSlide.id !== 'overview' || photos.length <= 1) {
       return;
     }
-    const subMs = Math.max(
-      3200,
-      Math.floor(((showcaseConfig.slideIntervalSec || 12) * 1000) / 3)
-    );
-    const timer = window.setInterval(() => {
-      setPeriodMode((prev) => {
-        const idx = PERIOD_SEQUENCE.indexOf(prev);
-        return PERIOD_SEQUENCE[(idx + 1) % PERIOD_SEQUENCE.length];
-      });
-    }, subMs);
-    return () => window.clearInterval(timer);
-  }, [
-    isAutoPlaying,
-    showcaseConfig.autoCyclePeriod,
-    showcaseConfig.slideIntervalSec,
-    currentSlide.id,
-    isSettingsOpen,
-  ]);
-
-  // Auto-advance photos inside Gallery / Overview slides
-  useEffect(() => {
-    if (!isAutoPlaying || photos.length <= 1) return;
     const timer = window.setInterval(() => {
       setGalleryIndex((prev) => (prev + 1) % photos.length);
-    }, 5000);
+    }, perPhotoSec * 1000);
     return () => window.clearInterval(timer);
-  }, [isAutoPlaying, photos.length]);
+  }, [isAutoPlaying, isSettingsOpen, currentSlide.id, photos.length]);
+
+  // Slides 2 & 3 (financials / members_inventory): cycle DAILY -> MONTHLY -> YEARLY completely before advancing
+  useEffect(() => {
+    if (
+      !isAutoPlaying ||
+      isSettingsOpen ||
+      (currentSlide.id !== 'financials' && currentSlide.id !== 'members_inventory')
+    ) {
+      return;
+    }
+
+    if (!showcaseConfig.autoCyclePeriod) {
+      const timer = window.setTimeout(advanceToNextSlide, baseSlideSec * 1000);
+      return () => window.clearTimeout(timer);
+    }
+
+    const timer = window.setTimeout(() => {
+      if (periodCycleStep + 1 < PERIOD_SEQUENCE.length) {
+        const nextStep = periodCycleStep + 1;
+        setPeriodCycleStep(nextStep);
+        setPeriodMode(PERIOD_SEQUENCE[nextStep]);
+      } else {
+        advanceToNextSlide();
+      }
+    }, perPeriodSec * 1000);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    isAutoPlaying,
+    isSettingsOpen,
+    currentSlide.id,
+    showcaseConfig.autoCyclePeriod,
+    baseSlideSec,
+    perPeriodSec,
+    periodCycleStep,
+    advanceToNextSlide,
+  ]);
+
+  // Slide 4 (gallery): show EVERY photo completely (5s each) before advancing to next slide
+  useEffect(() => {
+    if (!isAutoPlaying || isSettingsOpen || currentSlide.id !== 'gallery') return;
+
+    if (photos.length === 0) {
+      const timer = window.setTimeout(advanceToNextSlide, 3000);
+      return () => window.clearTimeout(timer);
+    }
+
+    const timer = window.setTimeout(() => {
+      if (galleryIndex + 1 < photos.length) {
+        setGalleryIndex((prev) => prev + 1);
+      } else {
+        advanceToNextSlide();
+      }
+    }, perPhotoSec * 1000);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    isAutoPlaying,
+    isSettingsOpen,
+    currentSlide.id,
+    photos.length,
+    galleryIndex,
+    advanceToNextSlide,
+  ]);
+
+  // Slide 5 (video): wait for video completion (HTML5 <video> uses onEnded; YouTube uses postMessage playerState=0; Drive uses 60s fallback)
+  useEffect(() => {
+    if (!isAutoPlaying || isSettingsOpen || currentSlide.id !== 'video') return;
+
+    if (parsedVideo.kind === 'none') {
+      advanceToNextSlide();
+      return;
+    }
+
+    if (parsedVideo.kind === 'iframe' && parsedVideo.providerLabel === 'YouTube') {
+      const handleMessage = (event: MessageEvent) => {
+        if (
+          event.origin !== 'https://www.youtube.com' &&
+          event.origin !== 'https://www.youtube-nocookie.com'
+        ) {
+          return;
+        }
+        try {
+          const payload =
+            typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
+          if (!payload || typeof payload !== 'object') return;
+          const isEnded =
+            (payload.event === 'onStateChange' && payload.info === 0) ||
+            (payload.event === 'infoDelivery' && payload.info?.playerState === 0);
+          if (isEnded) {
+            advanceToNextSlide();
+          }
+        } catch {
+          // ignore non-JSON postMessage frames
+        }
+      };
+
+      window.addEventListener('message', handleMessage);
+      return () => window.removeEventListener('message', handleMessage);
+    }
+
+    if (parsedVideo.kind === 'iframe' && parsedVideo.providerLabel === 'Google Drive') {
+      const timer = window.setTimeout(advanceToNextSlide, 60000);
+      return () => window.clearTimeout(timer);
+    }
+  }, [
+    isAutoPlaying,
+    isSettingsOpen,
+    currentSlide.id,
+    parsedVideo,
+    advanceToNextSlide,
+  ]);
 
   const startMusicIfConfigured = useCallback(async () => {
     if (showcaseConfig.musicMode === 'MUTED') return;
@@ -435,17 +541,37 @@ export const BoothShowcaseView: React.FC<BoothShowcaseViewProps> = ({
         {/* Slide Progress Silk Thread */}
         {isAutoPlaying && !shouldReduceMotion && (
           <div className="relative h-1 w-full bg-[#E6DEC8]/60 overflow-hidden shrink-0">
-            <motion.div
-              key={`${currentSlide.id}-${activeSlideIndex}-${showcaseConfig.slideIntervalSec}`}
-              initial={{ scaleX: 0 }}
-              animate={{ scaleX: 1 }}
-              transition={{
-                duration: Math.max(5, showcaseConfig.slideIntervalSec || 12),
-                ease: 'linear',
-              }}
-              style={{ transformOrigin: 'left center' }}
-              className="h-full w-full bg-gradient-to-r from-[#1B365D] via-[#88294B] to-[#D49B27]"
-            />
+            {currentSlide.id === 'video' && parsedVideo.kind === 'video' ? (
+              <div
+                className="h-full bg-gradient-to-r from-[#1B365D] via-[#88294B] to-[#D49B27] transition-[width] duration-300"
+                style={{ width: `${videoProgressPct ?? 0}%` }}
+              />
+            ) : currentSlide.id === 'video' &&
+              parsedVideo.kind === 'iframe' &&
+              parsedVideo.providerLabel === 'YouTube' ? (
+              <div className="h-full w-full bg-gradient-to-r from-[#1B365D]/40 via-[#88294B]/60 to-[#D49B27]/40" />
+            ) : (
+              <motion.div
+                key={`${currentSlide.id}-${activeSlideIndex}-${periodMode}-${galleryIndex}-${baseSlideSec}`}
+                initial={{ scaleX: 0 }}
+                animate={{ scaleX: 1 }}
+                transition={{
+                  duration:
+                    currentSlide.id === 'gallery'
+                      ? perPhotoSec
+                      : (currentSlide.id === 'financials' ||
+                            currentSlide.id === 'members_inventory') &&
+                          showcaseConfig.autoCyclePeriod
+                        ? perPeriodSec
+                        : currentSlide.id === 'video'
+                          ? 60
+                          : baseSlideSec,
+                  ease: 'linear',
+                }}
+                style={{ transformOrigin: 'left center' }}
+                className="h-full w-full bg-gradient-to-r from-[#1B365D] via-[#88294B] to-[#D49B27]"
+              />
+            )}
           </div>
         )}
 
@@ -492,7 +618,10 @@ export const BoothShowcaseView: React.FC<BoothShowcaseViewProps> = ({
                   <button
                     key={mode}
                     type="button"
-                    onClick={() => setPeriodMode(mode)}
+                    onClick={() => {
+                      setPeriodMode(mode);
+                      setPeriodCycleStep(PERIOD_SEQUENCE.indexOf(mode));
+                    }}
                     className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
                       active
                         ? 'bg-[#1B365D] text-white shadow-xs'
@@ -946,7 +1075,7 @@ export const BoothShowcaseView: React.FC<BoothShowcaseViewProps> = ({
                   </div>
                   <span className="text-xs font-semibold text-stone-500 tabular-nums">
                     ภาพที่ {(galleryIndex % Math.max(1, photos.length)) + 1} /{' '}
-                    {photos.length}
+                    {photos.length} · แสดงครบทุกภาพก่อนเปลี่ยนสไลด์
                   </span>
                 </div>
 
@@ -1071,10 +1200,23 @@ export const BoothShowcaseView: React.FC<BoothShowcaseViewProps> = ({
                 {parsedVideo.kind === 'iframe' && (
                   <div className="relative min-h-[320px] flex-1 w-full overflow-hidden rounded-3xl border border-[#E6DEC8] bg-black shadow-sm">
                     <iframe
+                      ref={ytIframeRef}
                       src={parsedVideo.embedUrl}
                       title={showcaseConfig.video?.title || 'วิดีทัศน์แนะนำชุมชน'}
                       allow="autoplay; encrypted-media; picture-in-picture"
                       allowFullScreen
+                      onLoad={() => {
+                        if (parsedVideo.providerLabel === 'YouTube') {
+                          try {
+                            ytIframeRef.current?.contentWindow?.postMessage(
+                              JSON.stringify({ event: 'listening' }),
+                              '*'
+                            );
+                          } catch {
+                            // ignore
+                          }
+                        }
+                      }}
                       className="absolute inset-0 h-full w-full border-0"
                     />
                   </div>
@@ -1085,10 +1227,24 @@ export const BoothShowcaseView: React.FC<BoothShowcaseViewProps> = ({
                     <video
                       src={parsedVideo.videoUrl}
                       autoPlay
-                      loop
+                      loop={!isAutoPlaying}
                       muted={videoAudioMuted}
                       controls
                       playsInline
+                      onTimeUpdate={(e) => {
+                        const el = e.currentTarget;
+                        if (el.duration > 0) {
+                          setVideoProgressPct(
+                            Math.min(100, Math.round((el.currentTime / el.duration) * 100))
+                          );
+                        }
+                      }}
+                      onEnded={() => {
+                        setVideoProgressPct(100);
+                        if (isAutoPlaying) {
+                          advanceToNextSlide();
+                        }
+                      }}
                       className="absolute inset-0 h-full w-full object-contain"
                     />
                   </div>

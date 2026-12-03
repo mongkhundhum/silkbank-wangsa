@@ -70,7 +70,10 @@ export type ParsedVideoSource =
   | { kind: 'iframe'; embedUrl: string; providerLabel: string }
   | { kind: 'video'; videoUrl: string; providerLabel: string };
 
-export function parseSafeVideoSource(rawUrl?: string | null): ParsedVideoSource {
+export function parseSafeVideoSource(
+  rawUrl?: string | null,
+  loopVideo = false
+): ParsedVideoSource {
   const trimmed = (rawUrl || '').trim();
   if (!trimmed) return { kind: 'none' };
 
@@ -105,9 +108,10 @@ export function parseSafeVideoSource(rawUrl?: string | null): ParsedVideoSource 
     }
 
     if (/^[A-Za-z0-9_-]{11}$/.test(videoId)) {
+      const loopParams = loopVideo ? `&loop=1&playlist=${videoId}` : '';
       return {
         kind: 'iframe',
-        embedUrl: `https://www.youtube.com/embed/${videoId}?autoplay=1&mute=1&loop=1&playlist=${videoId}&rel=0`,
+        embedUrl: `https://www.youtube.com/embed/${videoId}?autoplay=1&mute=1${loopParams}&rel=0&enablejsapi=1`,
         providerLabel: 'YouTube',
       };
     }
