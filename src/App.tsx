@@ -1,11 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import {
+  AlertCircle,
+  AlertTriangle,
   ArrowLeftRight,
   BookOpen,
+  CheckCircle2,
   CloudOff,
   Download,
   FileSpreadsheet,
+  Info,
   KeyRound,
   Landmark,
   LayoutDashboard,
@@ -269,11 +273,13 @@ export default function App() {
   const [isLoadingFiles, setIsLoadingFiles] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const [statusBanner, setStatusBanner] = useState<{
+    id: number;
     type: 'success' | 'warning' | 'error' | 'info';
     message: string;
     actionLabel?: string;
     onAction?: () => void;
   } | null>(null);
+  const [isNoticePaused, setIsNoticePaused] = useState(false);
 
   // Modals
   const [isCreateTxOpen, setIsCreateTxOpen] = useState(false);
@@ -297,7 +303,9 @@ export default function App() {
       message: string,
       action?: { label: string; onClick: () => void }
     ) => {
+      setIsNoticePaused(false);
       setStatusBanner({
+        id: Date.now() + Math.random(),
         type,
         message,
         actionLabel: action?.label,
@@ -306,6 +314,17 @@ export default function App() {
     },
     []
   );
+
+  useEffect(() => {
+    if (!statusBanner || statusBanner.type === 'error' || isNoticePaused) {
+      return;
+    }
+    const durationMs = statusBanner.type === 'warning' ? 6000 : 4000;
+    const timer = window.setTimeout(() => {
+      setStatusBanner((prev) => (prev?.id === statusBanner.id ? null : prev));
+    }, durationMs);
+    return () => window.clearTimeout(timer);
+  }, [statusBanner, isNoticePaused]);
 
   const refreshAuthStatus = useCallback(async () => {
     try {
@@ -378,7 +397,9 @@ export default function App() {
           checkServerGasConfig(),
           fetchServerMemberPhotos(),
           fetchServerBankProfile(),
-          fetchShowcaseConfig(),
+          authUser.role !== 'MEMBER'
+            ? fetchShowcaseConfig()
+            : Promise.resolve(null),
         ]);
       if (!active) return;
       serverPhotosRef.current = serverPhotos;
@@ -1822,7 +1843,7 @@ export default function App() {
       id: 'showcase',
       label: 'หน้าจอนำเสนอออกบูธ',
       icon: MonitorPlay,
-      roles: ['COMMITTEE', 'SERICULTURE_OFFICER', 'MEMBER'],
+      roles: ['COMMITTEE', 'SERICULTURE_OFFICER'],
     },
     {
       id: 'bank_settings',
@@ -1841,11 +1862,11 @@ export default function App() {
     setGasConnected(false);
     setAuthUser(loggedUser);
     setStatusBanner(null);
-    if (
-      loggedUser.role === 'MEMBER' &&
-      !navItems.some((n) => n.id === activeTab)
-    ) {
-      setActiveTab('members');
+    const allowedForUser = allNavItems.some(
+      (n) => n.id === activeTab && n.roles.includes(loggedUser.role)
+    );
+    if (!allowedForUser) {
+      setActiveTab(loggedUser.role === 'MEMBER' ? 'members' : 'dashboard');
     } else if (
       loggedUser.role === 'MEMBER' &&
       loggedUser.memberCode &&
@@ -2416,48 +2437,6 @@ export default function App() {
             })}
           </div>
 
-          {/* Status / Sync Toast Banner */}
-          <AnimatePresence>
-            {statusBanner && (
-              <motion.div
-                initial={{ opacity: 0, y: -8, scale: 0.99 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -8, scale: 0.99 }}
-                transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                className={`no-print flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-xs font-medium shadow-2xs ${
-                  statusBanner.type === 'error'
-                    ? 'border-red-200 bg-red-50 text-red-800'
-                    : statusBanner.type === 'warning'
-                    ? 'border-amber-200 bg-amber-50 text-amber-950'
-                    : statusBanner.type === 'success'
-                    ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-                    : 'border-[#E6DEC8] bg-white text-stone-700'
-                }`}
-              >
-                <span className="flex-1 min-w-[200px]">{statusBanner.message}</span>
-                <div className="flex items-center gap-2 shrink-0">
-                  {statusBanner.actionLabel && statusBanner.onAction && (
-                    <button
-                      type="button"
-                      onClick={statusBanner.onAction}
-                      className="rounded-xl border border-current/25 bg-white/80 px-3 py-1.5 text-xs font-semibold hover:bg-white transition-colors whitespace-nowrap"
-                    >
-                      {statusBanner.actionLabel}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setStatusBanner(null)}
-                    className="rounded-lg p-1 hover:bg-black/5 transition-colors"
-                    aria-label="ปิดข้อความแจ้งเตือน"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-
           {/* Active Page View with Smooth Flow Transition */}
           <AnimatePresence mode="wait">
             <motion.div
@@ -2539,7 +2518,7 @@ export default function App() {
                 <ExportReportsView data={data} />
               )}
 
-              {activeTab === 'showcase' && (
+              {activeTab === 'showcase' && userRole !== 'MEMBER' && (
                 <BoothShowcaseView
                   data={data}
                   userRole={userRole}
@@ -2682,6 +2661,70 @@ export default function App() {
           if (!isConfirmExecuting) setPendingConfirm(null);
         }}
       />
+
+      {/* Bottom-Right Floating Toast Notification */}
+      <div
+        className="no-print pointer-events-none fixed bottom-4 right-4 z-[60] flex w-[calc(100vw-2rem)] max-w-md flex-col items-end gap-2 sm:bottom-6 sm:right-6"
+        aria-live={statusBanner?.type === 'error' ? 'assertive' : 'polite'}
+      >
+        <AnimatePresence mode="wait">
+          {statusBanner && (
+            <motion.div
+              key={statusBanner.id}
+              role={statusBanner.type === 'error' ? 'alert' : 'status'}
+              initial={{ opacity: 0, y: 16, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 12, scale: 0.96 }}
+              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+              onMouseEnter={() => setIsNoticePaused(true)}
+              onMouseLeave={() => setIsNoticePaused(false)}
+              className={`pointer-events-auto flex w-full items-start gap-3 rounded-2xl border px-4 py-3.5 text-xs font-medium shadow-[0_14px_34px_-10px_rgba(27,54,93,0.22)] ${
+                statusBanner.type === 'error'
+                  ? 'border-red-300 bg-red-50 text-red-900'
+                  : statusBanner.type === 'warning'
+                  ? 'border-amber-300 bg-amber-50 text-amber-950'
+                  : statusBanner.type === 'success'
+                  ? 'border-emerald-300 bg-emerald-50 text-emerald-950'
+                  : 'border-[#D9CEB8] bg-white text-stone-800'
+              }`}
+            >
+              <span className="mt-0.5 shrink-0" aria-hidden="true">
+                {statusBanner.type === 'error' ? (
+                  <AlertCircle className="h-4 w-4 text-red-600" />
+                ) : statusBanner.type === 'warning' ? (
+                  <AlertTriangle className="h-4 w-4 text-amber-600" />
+                ) : statusBanner.type === 'success' ? (
+                  <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                ) : (
+                  <Info className="h-4 w-4 text-[#1B365D]" />
+                )}
+              </span>
+
+              <div className="min-w-0 flex-1 space-y-2">
+                <p className="leading-relaxed break-words">{statusBanner.message}</p>
+                {statusBanner.actionLabel && statusBanner.onAction && (
+                  <button
+                    type="button"
+                    onClick={statusBanner.onAction}
+                    className="inline-flex items-center rounded-lg border border-current/25 bg-white/85 px-3 py-1.5 text-xs font-semibold hover:bg-white transition-colors whitespace-nowrap shrink-0"
+                  >
+                    {statusBanner.actionLabel}
+                  </button>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setStatusBanner(null)}
+                className="-mr-1 -mt-1 shrink-0 rounded-lg p-1.5 hover:bg-black/5 transition-colors"
+                aria-label="ปิดข้อความแจ้งเตือน"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
     </div>
     </MotionConfig>
   );

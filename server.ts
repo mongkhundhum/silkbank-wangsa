@@ -1236,20 +1236,32 @@ async function startServer() {
       });
     }
 
-    const role = req.body?.role as UserRole;
-    if (!VALID_ROLES.has(role)) {
+    const rawRole = req.body?.role;
+    const hasExplicitRole =
+      typeof rawRole === 'string' && VALID_ROLES.has(rawRole as UserRole);
+    if (
+      rawRole !== undefined &&
+      rawRole !== null &&
+      rawRole !== 'AUTO' &&
+      !hasExplicitRole
+    ) {
       return res.status(400).json({
         ok: false,
-        error: 'กรุณาเลือกสิทธิ์ผู้ใช้งานที่ถูกต้อง',
+        error: 'สิทธิ์ผู้ใช้งานที่ระบุไม่ถูกต้อง',
       });
     }
+    const requestedRole: UserRole | null = hasExplicitRole
+      ? (rawRole as UserRole)
+      : null;
 
     const rawUsername =
       typeof req.body?.username === 'string' ? req.body.username.trim() : '';
     const rawPassword =
       typeof req.body?.password === 'string' ? req.body.password : '';
     const rawMemberCode =
-      typeof req.body?.memberCode === 'string' ? req.body.memberCode.trim().toUpperCase() : '';
+      typeof req.body?.memberCode === 'string'
+        ? req.body.memberCode.trim().toUpperCase()
+        : '';
 
     if (!rawPassword || rawPassword.length > 128) {
       return res.status(400).json({
@@ -1258,32 +1270,33 @@ async function startServer() {
       });
     }
 
-    // 1. Check stored scrypt-hashed user accounts for this role (hydrating from GAS sheet if needed)
+    // 1. Check stored scrypt-hashed user accounts (hydrating from GAS sheet if needed)
     let users = loadStoredUsers();
     const normalizedInput = rawUsername.toLowerCase();
-    let matchedUser = users.find(
-      (u) =>
-        u.role === role &&
-        (u.username === normalizedInput ||
-          (role === 'MEMBER' &&
-            u.memberCode &&
-            u.memberCode.toLowerCase() === normalizedInput))
-    );
 
-    if (!matchedUser && getConfiguredGasUrl()) {
+    const findCandidates = (list: StoredUser[]): StoredUser[] =>
+      list.filter((u) => {
+        if (requestedRole && u.role !== requestedRole) return false;
+        const usernameMatch = u.username === normalizedInput;
+        const memberCodeMatch = Boolean(
+          u.memberCode && u.memberCode.toLowerCase() === normalizedInput
+        );
+        return usernameMatch || memberCodeMatch;
+      });
+
+    let candidates = normalizedInput ? findCandidates(users) : [];
+
+    if (candidates.length === 0 && normalizedInput && getConfiguredGasUrl()) {
       await ensureUsersHydratedFromGas(false);
       users = loadStoredUsers();
-      matchedUser = users.find(
-        (u) =>
-          u.role === role &&
-          (u.username === normalizedInput ||
-            (role === 'MEMBER' &&
-              u.memberCode &&
-              u.memberCode.toLowerCase() === normalizedInput))
-      );
+      candidates = findCandidates(users);
     }
 
-    if (matchedUser && verifyPassword(rawPassword, matchedUser.salt, matchedUser.passwordHash)) {
+    const matchedUser = candidates.find((u) =>
+      verifyPassword(rawPassword, u.salt, u.passwordHash)
+    );
+
+    if (matchedUser) {
       const token = signSessionToken({
         sub: matchedUser.id,
         username: matchedUser.username,
@@ -1304,44 +1317,54 @@ async function startServer() {
       });
     }
 
-    // 2. Check optional environment-configured passcode override for this role
-    const envPasscode = getEnvPasscodeForRole(role);
-    if (envPasscode && timingSafeTextEqual(rawPassword, envPasscode)) {
-      const displayFallback =
-        role === 'COMMITTEE'
-          ? rawUsername || 'กรรมการผู้ดูแลคลัง'
-          : role === 'SERICULTURE_OFFICER'
-          ? rawUsername || 'เจ้าหน้าที่กรมหม่อนไหม'
-          : rawUsername || (rawMemberCode ? `สมาชิก ${rawMemberCode}` : 'สมาชิกธนาคารไหม');
-      const resolvedMemberCode =
-        role === 'MEMBER'
-          ? rawMemberCode || (/^WHS-\d+$/i.test(rawUsername) ? rawUsername.toUpperCase() : undefined)
-          : undefined;
-      const subId = `env-${role.toLowerCase()}-${normalizedInput || 'default'}`;
+    // 2. Check optional environment-configured passcode override
+    const rolesToCheck: UserRole[] = requestedRole
+      ? [requestedRole]
+      : ['COMMITTEE', 'SERICULTURE_OFFICER', 'MEMBER'];
 
-      const token = signSessionToken({
-        sub: subId,
-        username: normalizedInput || role.toLowerCase(),
-        displayName: displayFallback,
-        role,
-        memberCode: resolvedMemberCode,
-      });
-      return res.json({
-        ok: true,
-        token,
-        user: {
-          id: subId,
-          username: normalizedInput || role.toLowerCase(),
+    for (const candidateRole of rolesToCheck) {
+      const envPasscode = getEnvPasscodeForRole(candidateRole);
+      if (envPasscode && timingSafeTextEqual(rawPassword, envPasscode)) {
+        const displayFallback =
+          candidateRole === 'COMMITTEE'
+            ? rawUsername || 'กรรมการผู้ดูแลคลัง'
+            : candidateRole === 'SERICULTURE_OFFICER'
+              ? rawUsername || 'เจ้าหน้าที่กรมหม่อนไหม'
+              : rawUsername ||
+                (rawMemberCode ? `สมาชิก ${rawMemberCode}` : 'สมาชิกธนาคารไหม');
+        const resolvedMemberCode =
+          candidateRole === 'MEMBER'
+            ? rawMemberCode ||
+              (/^WHS-\d+$/i.test(rawUsername)
+                ? rawUsername.toUpperCase()
+                : undefined)
+            : undefined;
+        const subId = `env-${candidateRole.toLowerCase()}-${normalizedInput || 'default'}`;
+
+        const token = signSessionToken({
+          sub: subId,
+          username: normalizedInput || candidateRole.toLowerCase(),
           displayName: displayFallback,
-          role,
+          role: candidateRole,
           memberCode: resolvedMemberCode,
-        },
-      });
+        });
+        return res.json({
+          ok: true,
+          token,
+          user: {
+            id: subId,
+            username: normalizedInput || candidateRole.toLowerCase(),
+            displayName: displayFallback,
+            role: candidateRole,
+            memberCode: resolvedMemberCode,
+          },
+        });
+      }
     }
 
     return res.status(401).json({
       ok: false,
-      error: 'ชื่อผู้ใช้ หรือรหัสผ่านสำหรับสิทธิ์นี้ไม่ถูกต้อง',
+      error: 'ชื่อผู้ใช้ หรือรหัสผ่านไม่ถูกต้อง',
     });
   });
 
@@ -1893,7 +1916,7 @@ async function startServer() {
 
   // --- Booth Showcase Config Endpoints (Authenticated) ---
 
-  app.get('/api/showcase-config', requireAuth(), (_req, res) => {
+  app.get('/api/showcase-config', requireAuth(['COMMITTEE', 'SERICULTURE_OFFICER']), (_req, res) => {
     res.json({
       ok: true,
       showcaseConfig: loadShowcaseConfig(),

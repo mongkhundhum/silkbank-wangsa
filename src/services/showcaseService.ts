@@ -1,4 +1,5 @@
 import { ShowcaseConfig } from '../types/silkBank';
+import { getRoleAuthHeaders } from './roleAuthService';
 import boothReelingImg from '../assets/images/booth_silk_reeling_1796274008889.jpg';
 import boothWeavingImg from '../assets/images/booth_khit_weaving_1796274009332.jpg';
 import boothDyeingImg from '../assets/images/booth_natural_dyeing_1796274008712.jpg';
@@ -173,7 +174,11 @@ export function saveLocalShowcaseCache(config: ShowcaseConfig): void {
 
 export async function fetchShowcaseConfig(): Promise<ShowcaseConfig> {
   try {
-    const res = await fetch('/api/showcase-config', { credentials: 'include' });
+    const res = await fetch('/api/showcase-config', {
+      headers: {
+        ...getRoleAuthHeaders(),
+      },
+    });
     if (!res.ok) return loadLocalShowcaseCache();
     const json = (await res.json()) as {
       ok?: boolean;
@@ -196,8 +201,10 @@ export async function saveShowcaseConfig(
   try {
     const res = await fetch('/api/showcase-config', {
       method: 'PUT',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...getRoleAuthHeaders(),
+      },
       body: JSON.stringify(config),
     });
     const json = (await res.json()) as {

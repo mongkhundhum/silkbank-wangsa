@@ -1,8 +1,6 @@
 import React, { useState } from 'react';
-import { motion } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
 import {
-  Award,
-  BookOpen,
   CheckCircle2,
   CloudDownload,
   Eye,
@@ -10,11 +8,9 @@ import {
   KeyRound,
   Lock,
   RefreshCw,
-  ShieldCheck,
   UserCheck,
-  Users,
 } from 'lucide-react';
-import { AuthStatus, AuthUser, UserRole } from '../types/silkBank';
+import { AuthStatus, AuthUser } from '../types/silkBank';
 import { DEFAULT_BANK_EMBLEM_SRC, DEFAULT_BANK_PROFILE } from '../data/wangHinSaSeed';
 import { sanitizeMemberPhotoUrl } from '../utils/imageHelper';
 import {
@@ -27,6 +23,12 @@ import {
   restoreAdminFromGas,
   setupFirstCommitteeAdmin,
 } from '../services/roleAuthService';
+import {
+  SILK_DRIFT_EASE,
+  SILK_FLOW_EASE,
+  SilkFlowRibbon,
+} from './SilkFlowRibbon';
+import { SilkLoomCartoonAnimation } from './SilkLoomCartoonAnimation';
 
 interface LoginScreenProps {
   authStatus: AuthStatus;
@@ -34,47 +36,151 @@ interface LoginScreenProps {
   onRefreshStatus: () => Promise<void>;
 }
 
-const ROLE_CARDS: Array<{
-  role: UserRole;
-  title: string;
-  shortTitle: string;
-  desc: string;
-  icon: React.ComponentType<{ className?: string }>;
-}> = [
-  {
-    role: 'COMMITTEE',
-    title: 'กรรมการกลุ่ม / ผู้ดูแลคลัง',
-    shortTitle: 'กรรมการกลุ่ม',
-    desc: 'บันทึกธุรกรรมรับ-จ่าย-ยืม จัดการสต็อก สมาชิก ออกบัตร และตั้งค่าฐานข้อมูล',
-    icon: ShieldCheck,
-  },
-  {
-    role: 'SERICULTURE_OFFICER',
-    title: 'เจ้าหน้าที่กรมหม่อนไหม',
-    shortTitle: 'กรมหม่อนไหม',
-    desc: 'ดูภาพรวมเศรษฐกิจ ตรวจสอบย้อนกลับ GI และพิมพ์/ส่งออกรายงานราชการ',
-    icon: Award,
-  },
-  {
-    role: 'MEMBER',
-    title: 'สมาชิกธนาคารไหม',
-    shortTitle: 'สมาชิก',
-    desc: 'ดูสมุดบัญชีรายบุคคล พิมพ์บัตรสมาชิก QR Code และตรวจสอบยอดคงเหลือ',
-    icon: Users,
-  },
-];
+/**
+ * Full-bleed flowing silk fabric wave layers across the login backdrop.
+ * Pure compositor animations (transform & opacity) respecting prefers-reduced-motion.
+ */
+const FlowingSilkBackdrop: React.FC = () => {
+  const shouldReduceMotion = useReducedMotion();
+
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none fixed inset-0 overflow-hidden"
+    >
+      {/* Warm luminous ambient silk gradients */}
+      <motion.div
+        animate={
+          shouldReduceMotion
+            ? undefined
+            : { x: [0, 24, -12, 0], y: [0, -18, 12, 0] }
+        }
+        transition={
+          shouldReduceMotion
+            ? undefined
+            : { duration: 18, repeat: Infinity, ease: SILK_DRIFT_EASE }
+        }
+        className="absolute -left-32 -top-32 h-[460px] w-[460px] rounded-full bg-[#E87EA1]/14 blur-3xl"
+      />
+      <motion.div
+        animate={
+          shouldReduceMotion
+            ? undefined
+            : { x: [0, -28, 16, 0], y: [0, 20, -14, 0] }
+        }
+        transition={
+          shouldReduceMotion
+            ? undefined
+            : { duration: 22, repeat: Infinity, ease: SILK_DRIFT_EASE }
+        }
+        className="absolute -bottom-36 -right-24 h-[520px] w-[520px] rounded-full bg-[#D49B27]/14 blur-3xl"
+      />
+
+      {/* Sweeping draped silk ribbon curves */}
+      <svg
+        viewBox="0 0 1200 720"
+        preserveAspectRatio="none"
+        className="h-full w-full opacity-90"
+      >
+        <defs>
+          <linearGradient id="loginSilkGold" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#D49B27" stopOpacity="0.03" />
+            <stop offset="40%" stopColor="#D49B27" stopOpacity="0.22" />
+            <stop offset="70%" stopColor="#F4D58D" stopOpacity="0.26" />
+            <stop offset="100%" stopColor="#D49B27" stopOpacity="0.03" />
+          </linearGradient>
+          <linearGradient id="loginSilkLotus" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#E87EA1" stopOpacity="0.04" />
+            <stop offset="48%" stopColor="#E87EA1" stopOpacity="0.2" />
+            <stop offset="100%" stopColor="#88294B" stopOpacity="0.06" />
+          </linearGradient>
+          <linearGradient id="loginSilkIndigo" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#1B365D" stopOpacity="0.02" />
+            <stop offset="50%" stopColor="#1B365D" stopOpacity="0.14" />
+            <stop offset="100%" stopColor="#1B365D" stopOpacity="0.02" />
+          </linearGradient>
+        </defs>
+
+        {/* Flowing lower silk wave */}
+        <motion.g
+          animate={
+            shouldReduceMotion
+              ? undefined
+              : { x: [0, -600], y: [0, -8, 0] }
+          }
+          transition={
+            shouldReduceMotion
+              ? undefined
+              : {
+                  x: { duration: 28, repeat: Infinity, ease: 'linear' },
+                  y: { duration: 10, repeat: Infinity, ease: SILK_DRIFT_EASE },
+                }
+          }
+        >
+          <path
+            d="M0 560 Q 150 490, 300 560 T 600 560 T 900 560 T 1200 560 T 1500 560 T 1800 560"
+            fill="none"
+            stroke="url(#loginSilkGold)"
+            strokeWidth="2.4"
+          />
+          <path
+            d="M0 582 Q 150 512, 300 582 T 600 582 T 900 582 T 1200 582 T 1500 582 T 1800 582"
+            fill="none"
+            stroke="url(#loginSilkLotus)"
+            strokeWidth="2.0"
+          />
+          <path
+            d="M0 604 Q 150 536, 300 604 T 600 604 T 900 604 T 1200 604 T 1500 604 T 1800 604"
+            fill="none"
+            stroke="url(#loginSilkIndigo)"
+            strokeWidth="1.6"
+          />
+        </motion.g>
+
+        {/* Counter-drifting upper silk threads */}
+        <motion.g
+          animate={
+            shouldReduceMotion
+              ? undefined
+              : { x: [-600, 0], y: [0, 7, 0] }
+          }
+          transition={
+            shouldReduceMotion
+              ? undefined
+              : {
+                  x: { duration: 34, repeat: Infinity, ease: 'linear' },
+                  y: { duration: 12, repeat: Infinity, ease: SILK_DRIFT_EASE },
+                }
+          }
+        >
+          <path
+            d="M0 120 Q 150 185, 300 120 T 600 120 T 900 120 T 1200 120 T 1500 120 T 1800 120"
+            fill="none"
+            stroke="url(#loginSilkLotus)"
+            strokeWidth="1.8"
+          />
+          <path
+            d="M0 138 Q 150 202, 300 138 T 600 138 T 900 138 T 1200 138 T 1500 138 T 1800 138"
+            fill="none"
+            stroke="url(#loginSilkGold)"
+            strokeWidth="1.5"
+          />
+        </motion.g>
+      </svg>
+    </div>
+  );
+};
 
 export const LoginScreen: React.FC<LoginScreenProps> = ({
   authStatus,
   onAuthenticated,
   onRefreshStatus,
 }) => {
-  const [selectedRole, setSelectedRole] = useState<UserRole>('COMMITTEE');
+  const shouldReduceMotion = useReducedMotion();
   const [username, setUsername] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [memberCodeHint, setMemberCodeHint] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -84,8 +190,13 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   const [isRestoringGas, setIsRestoringGas] = useState(false);
   const [restoreSuccessMsg, setRestoreSuccessMsg] = useState<string | null>(null);
 
-  const activeRoleMeta =
-    ROLE_CARDS.find((r) => r.role === selectedRole) || ROLE_CARDS[0];
+  const bankName =
+    authStatus.bankBranding?.bankName || DEFAULT_BANK_PROFILE.bankName;
+  const bankTagline =
+    authStatus.bankBranding?.shortTagline || DEFAULT_BANK_PROFILE.shortTagline;
+  const organizationName =
+    authStatus.bankBranding?.organizationName ||
+    DEFAULT_BANK_PROFILE.organizationName;
 
   const handleRestoreFromGas = async (useConfiguredOnly = false) => {
     setErrorMsg(null);
@@ -167,13 +278,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     setIsSubmitting(true);
     try {
       const { user } = await loginWithRole({
-        role: selectedRole,
         username: username.trim(),
         password,
-        memberCode:
-          selectedRole === 'MEMBER' && memberCodeHint.trim()
-            ? memberCodeHint.trim().toUpperCase()
-            : undefined,
       });
       onAuthenticated(user);
     } catch (err) {
@@ -186,106 +292,151 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#F9F6F0] flex flex-col">
-      <div className="silk-khit-trim" aria-hidden="true" />
+    <div className="relative min-h-screen overflow-hidden bg-[#F9F6F0] flex flex-col">
+      <div className="silk-khit-trim relative z-20" aria-hidden="true" />
 
-      <div className="flex-1 flex items-center justify-center px-4 py-8 sm:px-6">
+      {/* Full-viewport flowing silk thread waves */}
+      <FlowingSilkBackdrop />
+
+      <div className="relative z-10 flex-1 flex items-center justify-center px-4 py-8 sm:px-6">
         <motion.div
-          initial={{ opacity: 0, y: 16, scale: 0.99 }}
+          initial={
+            shouldReduceMotion
+              ? { opacity: 1 }
+              : { opacity: 0, y: 22, scale: 0.985 }
+          }
           animate={{ opacity: 1, y: 0, scale: 1 }}
-          transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-          className="w-full max-w-4xl grid grid-cols-1 overflow-hidden rounded-3xl border border-[#E6DEC8] bg-white shadow-xl lg:grid-cols-12"
+          transition={{ duration: 0.65, ease: SILK_FLOW_EASE }}
+          className="w-full max-w-4xl grid grid-cols-1 overflow-hidden rounded-3xl border border-[#E6DEC8] bg-white shadow-[0_24px_64px_-16px_rgba(27,54,93,0.16)] lg:grid-cols-12"
         >
-          {/* Left Heritage Brand Panel */}
-          <div className="silk-hero-surface lg:col-span-5 p-6 sm:p-8 text-white flex flex-col justify-between gap-6">
-            <div>
-              <div className="flex items-center gap-3">
+          {/* Left Heritage Silk Showcase Panel (Clean Branding + Flowing Loom Threads) */}
+          <div className="silk-hero-surface relative overflow-hidden lg:col-span-5 p-7 sm:p-8 text-white flex flex-col justify-between gap-6">
+            {/* Internal flowing silk sheen across the deep indigo weave */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 overflow-hidden"
+            >
+              <svg
+                viewBox="0 0 400 500"
+                preserveAspectRatio="none"
+                className="h-full w-full opacity-55"
+              >
+                <defs>
+                  <linearGradient id="heroThreadGold" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stopColor="#F4D58D" stopOpacity="0" />
+                    <stop offset="50%" stopColor="#F4D58D" stopOpacity="0.45" />
+                    <stop offset="100%" stopColor="#F4D58D" stopOpacity="0" />
+                  </linearGradient>
+                  <linearGradient id="heroThreadLotus" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stopColor="#E87EA1" stopOpacity="0" />
+                    <stop offset="50%" stopColor="#E87EA1" stopOpacity="0.42" />
+                    <stop offset="100%" stopColor="#E87EA1" stopOpacity="0" />
+                  </linearGradient>
+                </defs>
+                <motion.g
+                  animate={shouldReduceMotion ? undefined : { x: [0, -200] }}
+                  transition={
+                    shouldReduceMotion
+                      ? undefined
+                      : { duration: 18, repeat: Infinity, ease: 'linear' }
+                  }
+                >
+                  <path
+                    d="M0 220 Q 50 190, 100 220 T 200 220 T 300 220 T 400 220 T 500 220 T 600 220"
+                    fill="none"
+                    stroke="url(#heroThreadGold)"
+                    strokeWidth="1.4"
+                  />
+                  <path
+                    d="M0 236 Q 50 264, 100 236 T 200 236 T 300 236 T 400 236 T 500 236 T 600 236"
+                    fill="none"
+                    stroke="url(#heroThreadLotus)"
+                    strokeWidth="1.2"
+                  />
+                </motion.g>
+              </svg>
+            </div>
+
+            <div className="relative z-10 space-y-5">
+              {/* Emblem & Bank Title */}
+              <motion.div
+                initial={shouldReduceMotion ? undefined : { opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.55, delay: 0.08, ease: SILK_FLOW_EASE }}
+                className="flex items-center gap-3.5"
+              >
                 {!emblemError ? (
                   <img
                     src={
                       sanitizeMemberPhotoUrl(authStatus.bankBranding?.logoUrl) ||
                       DEFAULT_BANK_EMBLEM_SRC
                     }
-                    alt={
-                      authStatus.bankBranding?.bankName ||
-                      DEFAULT_BANK_PROFILE.bankName
-                    }
+                    alt={bankName}
                     referrerPolicy="no-referrer"
                     onError={() => setEmblemError(true)}
-                    className="h-12 w-12 rounded-xl border border-[#F4D58D]/60 object-cover shrink-0"
+                    className="h-14 w-14 rounded-2xl border border-[#F4D58D]/70 object-cover shadow-md shrink-0"
                   />
                 ) : (
-                  <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-[#F4D58D]/60 bg-white/10 text-xs font-bold text-[#F4D58D] shrink-0">
+                  <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[#F4D58D]/70 bg-white/10 text-sm font-bold text-[#F4D58D] shrink-0">
                     ธม
                   </div>
                 )}
-                <div>
-                  <p className="text-[11px] font-medium text-[#F4D58D]">
-                    {authStatus.bankBranding?.shortTagline ||
-                      DEFAULT_BANK_PROFILE.shortTagline}
+                <div className="min-w-0">
+                  <p className="text-[11px] font-medium tracking-wide text-[#F4D58D]">
+                    {bankTagline}
                   </p>
-                  <h1 className="font-display text-lg font-bold leading-snug text-white">
-                    {authStatus.bankBranding?.bankName ||
-                      DEFAULT_BANK_PROFILE.bankName}
+                  <h1 className="font-display text-xl font-bold leading-snug text-white">
+                    {bankName}
                   </h1>
                 </div>
-              </div>
+              </motion.div>
 
-              <p className="mt-5 text-sm leading-relaxed text-stone-200/95">
-                ระบบบริหารจัดการคลังเส้นไหม สมุดบัญชีสมาชิก
-                และรายงานตรวจสอบย้อนกลับมาตรฐานตรานกยูงพระราชทาน
-              </p>
+              <motion.p
+                initial={shouldReduceMotion ? undefined : { opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.55, delay: 0.16, ease: SILK_FLOW_EASE }}
+                className="text-sm leading-relaxed text-stone-100/90"
+              >
+                คลังเส้นไหมชุมชน สมุดบัญชีสมาชิก และระบบตรวจสอบย้อนกลับมาตรฐานตรานกยูงพระราชทาน
+              </motion.p>
 
-              <div className="mt-6 space-y-2.5 text-xs text-stone-200">
-                <div className="flex items-start gap-2.5 rounded-2xl bg-white/10 p-3.5 backdrop-blur-xs">
-                  <ShieldCheck className="h-4 w-4 shrink-0 text-[#F4D58D] mt-0.5" />
-                  <div>
-                    <p className="font-semibold text-white">กรรมการกลุ่ม / ผู้ดูแลคลัง</p>
-                    <p className="text-[11px] text-stone-200/85">
-                      บันทึกรับฝาก-เบิกยืม ปรับสต็อก ออกบัตรสมาชิก และจัดการบัญชีผู้ใช้
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-start gap-2.5 rounded-2xl bg-white/10 p-3.5 backdrop-blur-xs">
-                  <Award className="h-4 w-4 shrink-0 text-[#F4D58D] mt-0.5" />
-                  <div>
-                    <p className="font-semibold text-white">เจ้าหน้าที่กรมหม่อนไหม</p>
-                    <p className="text-[11px] text-stone-200/85">
-                      ติดตามตัวชี้วัด ตรวจย้อนกลับรายล็อต GI และส่งออกรายงาน Excel/PDF
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-start gap-2.5 rounded-2xl bg-white/10 p-3.5 backdrop-blur-xs">
-                  <BookOpen className="h-4 w-4 shrink-0 text-[#F4D58D] mt-0.5" />
-                  <div>
-                    <p className="font-semibold text-white">สมาชิกธนาคารไหม</p>
-                    <p className="text-[11px] text-stone-200/85">
-                      ตรวจสอบสมุดบัญชีรายบุคคล ยอดฝาก-ยืมค้างชำระ และบัตรสมาชิก QR
-                    </p>
-                  </div>
-                </div>
-              </div>
+              {/* Animated Cartoon Handloom Weaving Scene */}
+              <motion.div
+                initial={shouldReduceMotion ? undefined : { opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.65, delay: 0.24, ease: SILK_FLOW_EASE }}
+              >
+                <SilkLoomCartoonAnimation />
+              </motion.div>
             </div>
 
-            <p className="text-[11px] text-[#F4D58D]/90 border-t border-white/15 pt-4">
-              ระบบตรวจสอบสิทธิ์และรหัสผ่านที่ฝั่งเซิร์ฟเวอร์เพื่อความปลอดภัยของข้อมูลชุมชน
-            </p>
+            <div className="relative z-10 border-t border-white/15 pt-4">
+              <p className="text-[11px] text-[#F4D58D]/90 leading-relaxed">
+                {organizationName}
+              </p>
+            </div>
           </div>
 
-          {/* Right Authentication Panel */}
-          <div className="silk-weave-surface lg:col-span-7 p-6 sm:p-8 flex flex-col justify-center">
+          {/* Right Clean Authentication Form Panel */}
+          <div className="silk-weave-surface relative overflow-hidden lg:col-span-7 p-7 sm:p-10 flex flex-col justify-center">
+            <SilkFlowRibbon variant="card" />
+
             {authStatus.needsAdminSetup ? (
-              <div>
+              <motion.div
+                initial={shouldReduceMotion ? undefined : { opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.5, delay: 0.12, ease: SILK_FLOW_EASE }}
+                className="relative z-10"
+              >
                 <div className="inline-flex items-center gap-1.5 rounded-lg bg-[#FEF3C7] px-3 py-1 text-xs font-semibold text-[#92400E]">
                   <KeyRound className="h-3.5 w-3.5" />
                   <span>ตั้งค่าผู้ดูแลระบบครั้งแรก</span>
                 </div>
                 <h2 className="mt-3 font-display text-xl font-bold text-[#1B365D]">
-                  สร้างบัญชีกรรมการผู้ดูแลธนาคารไหม
+                  สร้างบัญชีผู้ดูแลระบบหลัก
                 </h2>
                 <p className="mt-1 text-xs text-stone-600">
-                  กรุณากำหนดชื่อผู้ใช้และรหัสผ่านสำหรับกรรมการผู้ดูแลระบบหลัก
-                  หลังจากสร้างแล้วสามารถเพิ่มบัญชีเจ้าหน้าที่กรมหม่อนไหมและสมาชิกได้จากภายในระบบ
+                  กรุณากำหนดชื่อผู้ใช้และรหัสผ่านสำหรับเริ่มต้นใช้งานระบบ
                 </p>
 
                 {/* Restore Existing Admin from Google Sheet Card */}
@@ -293,7 +444,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#1B365D]">
                       <CloudDownload className="h-3.5 w-3.5 text-[#B87A14]" />
-                      เคยตั้งค่าแอดมินไว้แล้วบนเครื่องอื่น / มี Google Sheet เดิม?
+                      เคยตั้งค่าบัญชีไว้แล้วบนเครื่องอื่น / มี Google Sheet เดิม?
                     </span>
                     <div className="flex items-center gap-2">
                       {authStatus.hasGasPersistence && (
@@ -322,7 +473,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   {showGasRestore && (
                     <div className="mt-2.5 space-y-2 border-t border-[#E6DEC8] pt-2.5">
                       <p className="text-[11px] text-stone-600">
-                        วางลิงก์ GAS Web App URL (ลงท้ายด้วย <span className="font-mono">/exec</span>) จาก Google Sheet เดิม เพื่อดึงบัญชีแอดมินและข้อมูลธนาคารกลับมาใช้รหัสผ่านเดิมทันที
+                        วางลิงก์ GAS Web App URL (ลงท้ายด้วย <span className="font-mono">/exec</span>) เพื่อดึงบัญชีเดิมกลับมาใช้รหัสผ่านเดิมทันที
                       </p>
                       <div className="flex flex-col gap-2 sm:flex-row">
                         <input
@@ -371,8 +522,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                       maxLength={64}
                       value={username}
                       onChange={(e) => setUsername(e.target.value)}
-                      placeholder="เช่น admin หรือ committee1"
-                      className="mt-1 min-h-[42px] w-full rounded-lg border border-[#D9CEB8] bg-white px-3 text-sm focus:border-[#1B365D] focus:outline-none"
+                      placeholder="เช่น admin"
+                      className="mt-1 min-h-[42px] w-full rounded-xl border border-[#D9CEB8] bg-white px-3.5 text-sm focus:border-[#1B365D] focus:outline-none"
                     />
                   </div>
 
@@ -385,7 +536,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                       value={displayName}
                       onChange={(e) => setDisplayName(e.target.value)}
                       placeholder="เช่น ประธานกลุ่มธนาคารไหมบ้านวังหินซา"
-                      className="mt-1 min-h-[42px] w-full rounded-lg border border-[#D9CEB8] bg-white px-3 text-sm focus:border-[#1B365D] focus:outline-none"
+                      className="mt-1 min-h-[42px] w-full rounded-xl border border-[#D9CEB8] bg-white px-3.5 text-sm focus:border-[#1B365D] focus:outline-none"
                     />
                   </div>
 
@@ -402,7 +553,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                           value={password}
                           onChange={(e) => setPassword(e.target.value)}
                           placeholder="กำหนดรหัสผ่าน"
-                          className="min-h-[42px] w-full rounded-lg border border-[#D9CEB8] bg-white pl-3 pr-9 text-sm focus:border-[#1B365D] focus:outline-none"
+                          className="min-h-[42px] w-full rounded-xl border border-[#D9CEB8] bg-white pl-3.5 pr-9 text-sm focus:border-[#1B365D] focus:outline-none"
                         />
                         <button
                           type="button"
@@ -430,7 +581,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(e.target.value)}
                         placeholder="กรอกรหัสผ่านอีกครั้ง"
-                        className="mt-1 min-h-[42px] w-full rounded-lg border border-[#D9CEB8] bg-white px-3 text-sm focus:border-[#1B365D] focus:outline-none"
+                        className="mt-1 min-h-[42px] w-full rounded-xl border border-[#D9CEB8] bg-white px-3.5 text-sm focus:border-[#1B365D] focus:outline-none"
                       />
                     </div>
                   </div>
@@ -438,147 +589,100 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   <button
                     type="submit"
                     disabled={isSubmitting}
-                    className="mt-2 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-[#1B365D] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#142947] disabled:opacity-60 transition-colors"
+                    className="mt-2 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#1B365D] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#142947] disabled:opacity-60 transition-colors"
                   >
                     <UserCheck className="h-4 w-4 text-[#F4D58D]" />
                     <span>
                       {isSubmitting
                         ? 'กำลังบันทึกบัญชีผู้ดูแล...'
-                        : 'สร้างบัญชีกรรมการผู้ดูแลและเข้าสู่ระบบ'}
+                        : 'สร้างบัญชีผู้ดูแลและเข้าสู่ระบบ'}
                     </span>
                   </button>
                 </form>
-              </div>
+              </motion.div>
             ) : (
-              <div>
-                <h2 className="font-display text-xl font-bold text-[#1B365D]">
-                  เข้าสู่ระบบแยกตามสิทธิ์ผู้ใช้งาน
-                </h2>
-                <p className="mt-1 text-xs text-stone-600">
-                  เลือกบทบาทของคุณ แล้วกรอกชื่อผู้ใช้และรหัสผ่านเพื่อเข้าใช้งานระบบ
-                </p>
-
-                {/* Role Selector Tabs */}
-                <div className="mt-4 grid grid-cols-3 gap-1.5 rounded-2xl bg-[#EFE9DC] p-1.5">
-                  {ROLE_CARDS.map((card) => {
-                    const Icon = card.icon;
-                    const active = selectedRole === card.role;
-                    return (
-                      <button
-                        key={card.role}
-                        type="button"
-                        onClick={() => {
-                          setSelectedRole(card.role);
-                          setErrorMsg(null);
-                        }}
-                        className={`relative flex flex-col items-center justify-center gap-1 rounded-xl px-2 py-2.5 text-center text-xs font-medium transition-colors ${
-                          active
-                            ? 'text-[#1B365D] font-semibold'
-                            : 'text-stone-600 hover:text-[#1B365D]'
-                        }`}
-                      >
-                        {active && (
-                          <motion.span
-                            layoutId="login-role-pill"
-                            transition={{ type: 'spring', stiffness: 440, damping: 34 }}
-                            className="absolute inset-0 rounded-xl bg-white shadow-xs"
-                          />
-                        )}
-                        <Icon
-                          className={`relative z-10 h-4 w-4 ${
-                            active ? 'text-[#B87A14]' : 'text-stone-500'
-                          }`}
-                        />
-                        <span className="relative z-10 leading-tight">{card.shortTitle}</span>
-                      </button>
-                    );
-                  })}
+              <motion.div
+                initial={shouldReduceMotion ? undefined : { opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.55, delay: 0.14, ease: SILK_FLOW_EASE }}
+                className="relative z-10 mx-auto w-full max-w-md"
+              >
+                <div>
+                  <p className="text-xs font-semibold tracking-wide text-[#88294B]">
+                    ระบบบริหารจัดการธนาคารไหมชุมชน
+                  </p>
+                  <h2 className="mt-1 font-display text-2xl font-bold text-[#1B365D]">
+                    เข้าสู่ระบบ
+                  </h2>
+                  <p className="mt-1.5 text-xs text-stone-500">
+                    กรอกชื่อผู้ใช้ หรือรหัสสมาชิก และรหัสผ่านเพื่อเข้าใช้งาน
+                  </p>
                 </div>
 
-                {/* Role Permission Hint */}
-                <div className="mt-3 rounded-xl border border-[#E6DEC8] bg-white px-3.5 py-2.5 text-xs text-stone-600">
-                  <span className="font-semibold text-[#1B365D]">
-                    {activeRoleMeta.title}:
-                  </span>{' '}
-                  {activeRoleMeta.desc}
+                {/* Flowing silk accent divider */}
+                <div className="my-5">
+                  <SilkFlowRibbon variant="divider" />
                 </div>
 
                 {restoreSuccessMsg && (
-                  <div className="mt-3 flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-900">
+                  <div className="mb-4 flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-900">
                     <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700 mt-0.5" />
                     <span>{restoreSuccessMsg}</span>
                   </div>
                 )}
 
                 {errorMsg && (
-                  <div className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-800">
+                  <motion.div
+                    initial={{ opacity: 0, y: -4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="mb-4 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-800"
+                  >
                     {errorMsg}
-                  </div>
+                  </motion.div>
                 )}
 
-                <form onSubmit={handleLogin} className="mt-4 space-y-3.5">
+                <form onSubmit={handleLogin} className="space-y-4">
                   <div>
-                    <label className="block text-xs font-medium text-stone-700">
-                      {selectedRole === 'MEMBER'
-                        ? 'ชื่อผู้ใช้ หรือ รหัสสมาชิก (เช่น WHS-001)'
-                        : 'ชื่อผู้ใช้ (Username)'}
+                    <label
+                      htmlFor="login-username"
+                      className="block text-xs font-semibold text-stone-700"
+                    >
+                      ชื่อผู้ใช้ หรือ รหัสสมาชิก
                     </label>
                     <input
+                      id="login-username"
                       type="text"
-                      required={
-                        !(
-                          (selectedRole === 'COMMITTEE' &&
-                            authStatus.hasCommitteeEnv) ||
-                          (selectedRole === 'SERICULTURE_OFFICER' &&
-                            authStatus.hasOfficerEnv) ||
-                          (selectedRole === 'MEMBER' && authStatus.hasMemberEnv)
-                        )
-                      }
+                      required
+                      autoComplete="username"
                       value={username}
                       onChange={(e) => setUsername(e.target.value)}
-                      placeholder={
-                        selectedRole === 'MEMBER'
-                          ? 'เช่น WHS-001 หรือชื่อผู้ใช้'
-                          : selectedRole === 'SERICULTURE_OFFICER'
-                          ? 'เช่น officer1'
-                          : 'เช่น admin'
-                      }
-                      className="mt-1 min-h-[42px] w-full rounded-xl border border-[#D9CEB8] bg-white px-3 text-sm focus:border-[#1B365D] focus:outline-none"
+                      placeholder="กรอกชื่อผู้ใช้"
+                      className="mt-1.5 min-h-[46px] w-full rounded-xl border border-[#D9CEB8] bg-white px-4 text-sm text-stone-900 shadow-2xs transition-colors focus:border-[#1B365D] focus:outline-none focus:ring-2 focus:ring-[#1B365D]/15"
                     />
                   </div>
 
-                  {selectedRole === 'MEMBER' && authStatus.hasMemberEnv && (
-                    <div>
-                      <label className="block text-xs font-medium text-stone-700">
-                        รหัสสมาชิกเพื่อเปิดสมุดบัญชี (ถ้ามี)
-                      </label>
-                      <input
-                        type="text"
-                        value={memberCodeHint}
-                        onChange={(e) => setMemberCodeHint(e.target.value)}
-                        placeholder="เช่น WHS-001"
-                        className="mt-1 min-h-[40px] w-full rounded-xl border border-[#D9CEB8] bg-white px-3 font-mono text-sm focus:border-[#1B365D] focus:outline-none"
-                      />
-                    </div>
-                  )}
-
                   <div>
-                    <label className="block text-xs font-medium text-stone-700">
+                    <label
+                      htmlFor="login-password"
+                      className="block text-xs font-semibold text-stone-700"
+                    >
                       รหัสผ่าน
                     </label>
-                    <div className="relative mt-1">
+                    <div className="relative mt-1.5">
                       <input
+                        id="login-password"
                         type={showPassword ? 'text' : 'password'}
                         required
+                        autoComplete="current-password"
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
                         placeholder="กรอกรหัสผ่าน"
-                        className="min-h-[42px] w-full rounded-xl border border-[#D9CEB8] bg-white pl-3 pr-9 text-sm focus:border-[#1B365D] focus:outline-none"
+                        className="min-h-[46px] w-full rounded-xl border border-[#D9CEB8] bg-white pl-4 pr-10 text-sm text-stone-900 shadow-2xs transition-colors focus:border-[#1B365D] focus:outline-none focus:ring-2 focus:ring-[#1B365D]/15"
                       />
                       <button
                         type="button"
                         onClick={() => setShowPassword((v) => !v)}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700"
+                        className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1 text-stone-400 hover:bg-stone-100 hover:text-stone-700 transition-colors"
                         aria-label="แสดง/ซ่อนรหัสผ่าน"
                       >
                         {showPassword ? (
@@ -590,20 +694,33 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                     </div>
                   </div>
 
-                  <button
+                  <motion.button
                     type="submit"
                     disabled={isSubmitting}
-                    className="mt-2 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#1B365D] px-4 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-[#142947] active:scale-[0.99] disabled:opacity-60 transition-all"
+                    whileHover={
+                      shouldReduceMotion || isSubmitting ? undefined : { y: -1.5 }
+                    }
+                    whileTap={
+                      shouldReduceMotion || isSubmitting ? undefined : { scale: 0.99 }
+                    }
+                    className="group relative mt-2 inline-flex min-h-[48px] w-full items-center justify-center gap-2 overflow-hidden rounded-xl bg-[#1B365D] px-5 py-3 text-sm font-semibold text-white shadow-md transition-colors hover:bg-[#142947] disabled:opacity-60"
                   >
-                    <Lock className="h-4 w-4 text-[#F4D58D]" />
-                    <span>
-                      {isSubmitting
-                        ? 'กำลังตรวจสอบสิทธิ์...'
-                        : `เข้าสู่ระบบในฐานะ ${activeRoleMeta.shortTitle}`}
+                    {/* Subtle woven gold sheen glide on hover */}
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-y-0 -left-full w-1/2 -skew-x-12 bg-gradient-to-r from-transparent via-[#F4D58D]/20 to-transparent transition-transform duration-700 group-hover:translate-x-[320%]"
+                    />
+                    <Lock className="relative z-10 h-4 w-4 text-[#F4D58D]" />
+                    <span className="relative z-10">
+                      {isSubmitting ? 'กำลังตรวจสอบสิทธิ์...' : 'เข้าสู่ระบบ'}
                     </span>
-                  </button>
+                  </motion.button>
                 </form>
-              </div>
+
+                <p className="mt-6 text-center text-[11px] text-stone-400">
+                  ระบบตรวจสอบสิทธิ์และความปลอดภัยที่ฝั่งเซิร์ฟเวอร์อัตโนมัติ
+                </p>
+              </motion.div>
             )}
           </div>
         </motion.div>

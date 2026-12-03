@@ -80,7 +80,7 @@ export async function setupFirstCommitteeAdmin(input: {
 }
 
 export async function loginWithRole(input: {
-  role: UserRole;
+  role?: UserRole;
   username: string;
   password: string;
   memberCode?: string;
