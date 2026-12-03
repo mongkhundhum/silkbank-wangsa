@@ -3,8 +3,10 @@ import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import {
   ArrowLeftRight,
   BookOpen,
+  CloudOff,
   Download,
   FileSpreadsheet,
+  KeyRound,
   Landmark,
   LayoutDashboard,
   LogOut,
@@ -66,11 +68,19 @@ import {
   syncToGasBackground,
 } from './services/gasService';
 import {
+  createManagedAccount,
   fetchAuthStatus,
   logoutRoleSession,
   syncUsersWithGas,
   syncUsersWithGoogleSheet,
 } from './services/roleAuthService';
+import {
+  clearPendingGasSync,
+  loadPendingGasSync,
+  mergeSilkBankStates,
+  PendingSyncItem,
+  savePendingGasSync,
+} from './utils/offlineSyncQueue';
 import { DashboardView } from './components/DashboardView';
 import { TransactionsView } from './components/TransactionsView';
 import { InventoryView } from './components/InventoryView';
@@ -85,6 +95,7 @@ import { ExportReportsView } from './components/ExportReportsView';
 import { ValuationPriceModal } from './components/ValuationPriceModal';
 import { BankSettingsView } from './components/BankSettingsView';
 import { SilkWeaveLoader } from './components/SilkWeaveLoader';
+import { ChangePasswordModal } from './components/ChangePasswordModal';
 
 type ActiveTab =
   | 'dashboard'
@@ -194,6 +205,10 @@ export default function App() {
   const [authInitError, setAuthInitError] = useState<string | null>(null);
   const [isUserMgmtOpen, setIsUserMgmtOpen] = useState(false);
   const [isPriceSettingsOpen, setIsPriceSettingsOpen] = useState(false);
+  const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
+  const [pendingSyncItem, setPendingSyncItem] = useState<PendingSyncItem | null>(() =>
+    loadPendingGasSync()
+  );
 
   const [data, setData] = useState<SilkBankData>(EMPTY_SILK_BANK_DATA);
   const [isInitialDataReady, setIsInitialDataReady] = useState(false);
@@ -254,7 +269,14 @@ export default function App() {
     useState<PendingConfirmation | null>(null);
   const [isConfirmExecuting, setIsConfirmExecuting] = useState(false);
 
-  const alerts = useMemo(() => computeSystemAlerts(data), [data]);
+  const alerts = useMemo(
+    () =>
+      computeSystemAlerts({
+        ...data,
+        transactions: data.transactions.filter((t) => !t.isVoided),
+      }),
+    [data]
+  );
 
   const showNotice = useCallback(
     (
@@ -865,36 +887,147 @@ export default function App() {
   );
 
   const runGasBackgroundSync = useCallback(
-    (targetData: SilkBankData, explicitGasUrl?: string) => {
+    async (
+      targetData: SilkBankData,
+      explicitGasUrl?: string,
+      options?: {
+        baseSnapshot?: SilkBankData;
+        deletedMemberIds?: string[];
+        deletedProductIds?: string[];
+        reason?: string;
+      }
+    ) => {
+      const baseSnap = options?.baseSnapshot || data;
+      const reason = options?.reason || 'บันทึกรายการรอซิงค์เข้า Google Sheet';
+
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        const queued: PendingSyncItem = {
+          queuedAt: new Date().toISOString(),
+          reason,
+          baseSnapshot: baseSnap,
+          pendingData: targetData,
+          deletedMemberIds: options?.deletedMemberIds,
+          deletedProductIds: options?.deletedProductIds,
+        };
+        savePendingGasSync(queued);
+        setPendingSyncItem(queued);
+        showNotice(
+          'warning',
+          'ขณะนี้ออฟไลน์: บันทึกข้อมูลไว้ในคิวรอส่งแล้ว ระบบจะซิงค์ขึ้น Google Sheet อัตโนมัติเมื่ออินเทอร์เน็ตกลับมา',
+          {
+            label: 'ลองซิงค์ทันที',
+            onClick: () =>
+              runGasBackgroundSync(targetData, explicitGasUrl, options),
+          }
+        );
+        return;
+      }
+
       isGasSyncInFlightRef.current = true;
-      showNotice('info', 'บันทึกข้อมูลเรียบร้อย (กำลังบันทึกลง Google Sheet เบื้องหลัง...)');
-      syncToGasBackground(targetData, explicitGasUrl)
-        .then(() => {
-          setGasConnected(true);
-          setGasLastSyncedAt(new Date().toISOString());
-          showNotice(
-            'success',
-            'บันทึกข้อมูลและอัปเดตลง Google Sheet เรียบร้อยแล้ว'
+      showNotice(
+        'info',
+        'บันทึกข้อมูลเรียบร้อย (กำลังตรวจสอบและซิงค์ลง Google Sheet เบื้องหลัง...)'
+      );
+      try {
+        let dataToSync = targetData;
+        try {
+          const remoteRes = await fetchFromGasBackground(explicitGasUrl);
+          if (remoteRes.data) {
+            dataToSync = mergeSilkBankStates(baseSnap, targetData, remoteRes.data, {
+              deletedMemberIds: options?.deletedMemberIds,
+              deletedProductIds: options?.deletedProductIds,
+            });
+          }
+        } catch {
+          // If pre-fetch merge check fails transiently, still attempt push directly
+        }
+
+        await syncToGasBackground(dataToSync, explicitGasUrl);
+        clearPendingGasSync();
+        setPendingSyncItem(null);
+        setGasConnected(true);
+        setGasLastSyncedAt(new Date().toISOString());
+        if (dataToSync !== targetData) {
+          setData(
+            applyServerOverrides(
+              dataToSync,
+              serverPhotosRef.current,
+              serverBankProfileRef.current
+            )
           );
-        })
-        .catch((err) => {
-          showNotice(
-            'error',
-            err instanceof Error
-              ? `บันทึกบนหน้าจอแล้ว แต่ส่งลง Google Sheet ไม่สำเร็จ: ${err.message}`
-              : 'บันทึกบนหน้าจอแล้ว แต่ส่งลง Google Sheet เบื้องหลังไม่สำเร็จ',
-            {
-              label: 'ลองซิงค์อีกครั้ง',
-              onClick: () => runGasBackgroundSync(targetData, explicitGasUrl),
-            }
-          );
-        })
-        .finally(() => {
-          isGasSyncInFlightRef.current = false;
-        });
+        }
+        showNotice(
+          'success',
+          'บันทึกข้อมูลและผสานข้อมูลล่าสุดลง Google Sheet เรียบร้อยแล้ว'
+        );
+      } catch (err) {
+        const queued: PendingSyncItem = {
+          queuedAt: new Date().toISOString(),
+          reason,
+          baseSnapshot: baseSnap,
+          pendingData: targetData,
+          deletedMemberIds: options?.deletedMemberIds,
+          deletedProductIds: options?.deletedProductIds,
+        };
+        savePendingGasSync(queued);
+        setPendingSyncItem(queued);
+        showNotice(
+          'warning',
+          err instanceof Error
+            ? `บันทึกบนเครื่องแล้ว แต่ยังส่งลง Google Sheet ไม่สำเร็จ (${err.message}) — เก็บเข้าคิวรอซิงค์อัตโนมัติแล้ว`
+            : 'บันทึกบนเครื่องแล้ว เก็บเข้าคิวรอส่งซ้ำอัตโนมัติเมื่อเชื่อมต่อสำเร็จ',
+          {
+            label: 'ลองซิงค์อีกครั้ง',
+            onClick: () =>
+              runGasBackgroundSync(targetData, explicitGasUrl, options),
+          }
+        );
+      } finally {
+        isGasSyncInFlightRef.current = false;
+      }
     },
-    [showNotice]
+    [applyServerOverrides, data, showNotice]
   );
+
+  // Auto-flush queued offline/failed GAS sync when network reconnects or initial ready completes
+  useEffect(() => {
+    if (!authUser || !isInitialDataReady || !pendingSyncItem) return;
+    const hasGasTarget =
+      gasConnected || hasServerGasEnv || Boolean(gasUrl.trim());
+    if (!hasGasTarget) return;
+
+    const flushPending = () => {
+      if (isGasSyncInFlightRef.current || !navigator.onLine) return;
+      const latestQueued = loadPendingGasSync();
+      if (!latestQueued) return;
+      runGasBackgroundSync(latestQueued.pendingData, gasUrl || undefined, {
+        baseSnapshot: latestQueued.baseSnapshot,
+        deletedMemberIds: latestQueued.deletedMemberIds,
+        deletedProductIds: latestQueued.deletedProductIds,
+        reason: latestQueued.reason,
+      });
+    };
+
+    window.addEventListener('online', flushPending);
+    const startupTimer = setTimeout(() => {
+      if (navigator.onLine) {
+        flushPending();
+      }
+    }, 1500);
+
+    return () => {
+      window.removeEventListener('online', flushPending);
+      clearTimeout(startupTimer);
+    };
+  }, [
+    authUser,
+    gasConnected,
+    gasUrl,
+    hasServerGasEnv,
+    isInitialDataReady,
+    pendingSyncItem,
+    runGasBackgroundSync,
+  ]);
 
   /**
    * Commit data mutation:
@@ -909,9 +1042,12 @@ export default function App() {
       description: string;
       affectedDetails: string[];
       isDanger?: boolean;
+      deletedMemberIds?: string[];
+      deletedProductIds?: string[];
     },
     onAfterLocal?: () => void
   ) => {
+    const baseSnapshot = data;
     mutationSeqRef.current += 1;
     const hasGasTarget =
       gasConnected || hasServerGasEnv || Boolean(gasUrl.trim());
@@ -961,7 +1097,12 @@ export default function App() {
     if (onAfterLocal) onAfterLocal();
 
     if (hasGasTarget) {
-      runGasBackgroundSync(nextData, gasUrl || undefined);
+      runGasBackgroundSync(nextData, gasUrl || undefined, {
+        baseSnapshot,
+        deletedMemberIds: confirmInfo.deletedMemberIds,
+        deletedProductIds: confirmInfo.deletedProductIds,
+        reason: confirmInfo.title,
+      });
     } else {
       showNotice(
         'warning',
@@ -1024,10 +1165,11 @@ export default function App() {
     }
   ) => {
     const targetTx = data.transactions.find((t) => t.id === txId);
-    if (!targetTx) return;
+    if (!targetTx || targetTx.isVoided) return;
     const todayStr = new Date().toISOString().slice(0, 10);
     const methodLabel = repaymentInfo?.method || 'เงินสด/โอน';
     const fabricDetail = repaymentInfo?.fabricDetail?.trim() || undefined;
+
     const nextTransactions = data.transactions.map((t) => {
       if (t.id !== txId) return t;
       return {
@@ -1046,21 +1188,171 @@ export default function App() {
       };
     });
 
+    // When repayment is returned as raw silk ("เส้นไหม"), automatically add returned silk into StorageLots stock
+    let nextLots = data.lots;
+    let returnedLotNo: string | null = null;
+    if (methodLabel === 'เส้นไหม' && paidWeightKg > 0) {
+      const beYear2 = String(new Date().getFullYear() + 543).slice(-2);
+      const mm = String(new Date().getMonth() + 1).padStart(2, '0');
+      const dd = String(new Date().getDate()).padStart(2, '0');
+      const prefix = `WHS-RET-${beYear2}${mm}${dd}-`;
+      let maxRetSeq = 0;
+      for (const lot of data.lots) {
+        if (lot.lotNo.startsWith(prefix)) {
+          const seq = Number.parseInt(lot.lotNo.slice(prefix.length), 10);
+          if (Number.isFinite(seq) && seq > maxRetSeq) maxRetSeq = seq;
+        }
+      }
+      returnedLotNo = `${prefix}${String(maxRetSeq + 1).padStart(3, '0')}`;
+      const thaiMonths = [
+        'ม.ค.',
+        'ก.พ.',
+        'มี.ค.',
+        'เม.ย.',
+        'พ.ค.',
+        'มิ.ย.',
+        'ก.ค.',
+        'ส.ค.',
+        'ก.ย.',
+        'ต.ค.',
+        'พ.ย.',
+        'ธ.ค.',
+      ];
+      const dObj = new Date();
+      const prodPeriod = `${thaiMonths[dObj.getMonth()] || 'ม.ค.'} ${dObj.getFullYear() + 543}`;
+      const bp = resolveBankProfile(data.bankProfile);
+      const returnLot: StorageLot = {
+        id: `lot-ret-${Date.now()}`,
+        lotNo: returnedLotNo,
+        productId: targetTx.productId,
+        producerMemberId: targetTx.memberId,
+        storageLocation: bp.bankName,
+        productionPeriod: prodPeriod,
+        receivedDate: todayStr,
+        initialWeightKg: Number(paidWeightKg.toFixed(2)),
+        remainingWeightKg: Number(paidWeightKg.toFixed(2)),
+        status: 'พร้อมจ่าย',
+        giCertified: true,
+        notes: `รับคืนเส้นไหมจากสัญญา ${targetTx.receiptNo}`,
+      };
+      nextLots = [returnLot, ...data.lots];
+    }
+
     const methodSummary =
       methodLabel === 'ผ้าไหมทอเสร็จ' && fabricDetail
         ? `รับคืนเป็นผ้าไหมทอเสร็จ (${fabricDetail}) มูลค่าประเมิน ${paidAmount.toLocaleString('th-TH')} บาท`
         : methodLabel === 'เส้นไหม'
-        ? `รับคืนเป็นเส้นไหม ${paidWeightKg.toFixed(1)} กก. (มูลค่า ${paidAmount.toLocaleString('th-TH')} บาท)`
+        ? `รับคืนเป็นเส้นไหม ${paidWeightKg.toFixed(1)} กก. (มูลค่า ${paidAmount.toLocaleString('th-TH')} บาท)${
+            returnedLotNo ? ` → เพิ่มเข้าคลังล็อต ${returnedLotNo}` : ''
+          }`
         : `รับชำระคืนจำนวน ${paidAmount.toLocaleString('th-TH')} บาท`;
 
-    const nextData: SilkBankData = { ...data, transactions: nextTransactions };
+    const nextData: SilkBankData = {
+      ...data,
+      lots: nextLots,
+      transactions: nextTransactions,
+    };
     commitDataMutation(nextData, {
       title: `ยืนยันบันทึกการรับคืนเลขที่ ${targetTx.receiptNo}?`,
       description: methodSummary,
       affectedDetails: [
         `รูปแบบการรับคืน: ${methodLabel}${fabricDetail ? ` · ${fabricDetail}` : ''}`,
         `สถานะหลังบันทึก: ${markSettled ? 'ชำระคืนแล้ว' : targetTx.repaymentStatus}`,
+        ...(returnedLotNo
+          ? [
+              `เพิ่มสต็อกเส้นไหมคืนเข้าคลังอัตโนมัติ: ล็อต ${returnedLotNo} (+${paidWeightKg.toFixed(
+                1
+              )} กก.)`,
+            ]
+          : []),
         `อัปเดตสถานะชำระคืนในแท็บ Transactions (${targetTx.receiptNo})`,
+      ],
+    });
+  };
+
+  const handleVoidTransaction = (txId: string, reason: string) => {
+    if (userRole !== 'COMMITTEE') return;
+    const targetTx = data.transactions.find((t) => t.id === txId);
+    if (!targetTx || targetTx.isVoided) return;
+
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const prod = data.products.find((p) => p.id === targetTx.productId);
+    const minStock = prod?.minStockKg || 5;
+
+    let lotEffectNote = `ไม่พบล็อต ${targetTx.lotNo} ในคลัง (อัปเดตเฉพาะสถานะธุรกรรม)`;
+    const nextLots = data.lots.map((lot) => {
+      if (lot.id !== targetTx.lotId && lot.lotNo !== targetTx.lotNo) {
+        return lot;
+      }
+      if (targetTx.type === 'INBOUND') {
+        const nextRemaining = Math.max(
+          0,
+          Number((lot.remainingWeightKg - targetTx.weightKg).toFixed(2))
+        );
+        const nextInitial = Math.max(
+          nextRemaining,
+          Number((lot.initialWeightKg - targetTx.weightKg).toFixed(2))
+        );
+        lotEffectNote = `หักสต็อกล็อต ${lot.lotNo} คืน -${targetTx.weightKg.toFixed(
+          1
+        )} กก. (เหลือ ${nextRemaining.toFixed(1)} กก.)`;
+        return {
+          ...lot,
+          initialWeightKg: nextInitial,
+          remainingWeightKg: nextRemaining,
+          status:
+            nextRemaining <= 0
+              ? ('หมดล็อต' as const)
+              : nextRemaining < minStock
+              ? ('ใกล้หมด' as const)
+              : ('พร้อมจ่าย' as const),
+        };
+      } else {
+        const nextRemaining = Number(
+          (lot.remainingWeightKg + targetTx.weightKg).toFixed(2)
+        );
+        lotEffectNote = `คืนสต็อกกลับเข้าล็อต ${lot.lotNo} +${targetTx.weightKg.toFixed(
+          1
+        )} กก. (คงเหลือ ${nextRemaining.toFixed(1)} กก.)`;
+        return {
+          ...lot,
+          remainingWeightKg: nextRemaining,
+          status:
+            nextRemaining <= 0
+              ? ('หมดล็อต' as const)
+              : nextRemaining < minStock
+              ? ('ใกล้หมด' as const)
+              : ('พร้อมจ่าย' as const),
+        };
+      }
+    });
+
+    const nextTransactions = data.transactions.map((t) =>
+      t.id === txId
+        ? {
+            ...t,
+            isVoided: true,
+            repaymentStatus: 'ยกเลิกแล้ว' as const,
+            voidedAt: todayStr,
+            voidedBy: authUser?.displayName || 'กรรมการคลัง',
+            voidReason: reason,
+          }
+        : t
+    );
+
+    const nextData: SilkBankData = {
+      ...data,
+      lots: nextLots,
+      transactions: nextTransactions,
+    };
+
+    commitDataMutation(nextData, {
+      title: `ยืนยันยกเลิกรายการ ${targetTx.receiptNo}?`,
+      description: `${targetTx.subType} (${targetTx.weightKg.toFixed(1)} กก.) · เหตุผล: ${reason}`,
+      isDanger: true,
+      affectedDetails: [
+        lotEffectNote,
+        `เปลี่ยนสถานะรายการ ${targetTx.receiptNo} เป็น "ยกเลิกแล้ว"`,
       ],
     });
   };
@@ -1197,6 +1489,7 @@ export default function App() {
       title: `ยืนยันลบรายการเส้นไหม "${prod.name}"?`,
       description: `รหัส SKU: ${prod.skuCode}`,
       isDanger: true,
+      deletedProductIds: [productId],
       affectedDetails: ['ลบรายการออกจากแท็บ ProductCatalog'],
     });
   };
@@ -1283,7 +1576,10 @@ export default function App() {
     );
   };
 
-  const handleAddMember = (member: Member) => {
+  const handleAddMember = (
+    member: Member,
+    autoLogin?: { username: string; password: string }
+  ) => {
     if (member.photoUrl) {
       serverPhotosRef.current = {
         ...serverPhotosRef.current,
@@ -1295,10 +1591,87 @@ export default function App() {
       ...data,
       members: [...data.members, member],
     };
+    commitDataMutation(
+      nextData,
+      {
+        title: `ยืนยันขึ้นทะเบียนสมาชิกใหม่ "${member.fullName}"?`,
+        description: `รหัสสมาชิก ${member.memberCode} · ${member.role}`,
+        affectedDetails: [
+          `เพิ่มสมาชิกใหม่ในแท็บ Members`,
+          ...(autoLogin
+            ? [
+                `สร้างบัญชี Login อัตโนมัติ: @${autoLogin.username} (สิทธิ์สมาชิกทั่วไป ผูก ${member.memberCode})`,
+              ]
+            : []),
+        ],
+      },
+      async () => {
+        if (!autoLogin) return;
+        try {
+          const res = await createManagedAccount({
+            role: 'MEMBER',
+            username: autoLogin.username,
+            displayName: member.fullName,
+            password: autoLogin.password,
+            memberCode: member.memberCode,
+          });
+          showNotice(
+            'success',
+            res.sheetSynced
+              ? `ขึ้นทะเบียนสมาชิกและสร้างบัญชีเข้าสู่ระบบ @${res.user.username} สำเร็จ`
+              : `ขึ้นทะเบียนสมาชิกและสร้างบัญชี @${res.user.username} บนเซิร์ฟเวอร์เรียบร้อย`
+          );
+        } catch (err) {
+          showNotice(
+            'warning',
+            `ขึ้นทะเบียนสมาชิกแล้ว แต่สร้างบัญชี Login ไม่สำเร็จ: ${
+              err instanceof Error ? err.message : 'เกิดข้อผิดพลาด'
+            }`
+          );
+        }
+      }
+    );
+  };
+
+  const handleUpdateMember = (updatedMember: Member) => {
+    if (userRole !== 'COMMITTEE') return;
+    const nextData: SilkBankData = {
+      ...data,
+      members: data.members.map((m) =>
+        m.id === updatedMember.id ? updatedMember : m
+      ),
+    };
     commitDataMutation(nextData, {
-      title: `ยืนยันขึ้นทะเบียนสมาชิกใหม่ "${member.fullName}"?`,
-      description: `รหัสสมาชิก ${member.memberCode} · ${member.role}`,
-      affectedDetails: [`เพิ่มสมาชิกใหม่ในแท็บ Members`],
+      title: `ยืนยันแก้ไขข้อมูลสมาชิก "${updatedMember.fullName}"?`,
+      description: `รหัสสมาชิก ${updatedMember.memberCode} · ${updatedMember.role} (${updatedMember.status})`,
+      affectedDetails: [`อัปเดตข้อมูลสมาชิกในแท็บ Members`],
+    });
+  };
+
+  const handleDeleteMember = (memberId: string) => {
+    if (userRole !== 'COMMITTEE') return;
+    const target = data.members.find((m) => m.id === memberId);
+    if (!target) return;
+    const isReferenced =
+      data.transactions.some((t) => t.memberId === memberId) ||
+      data.lots.some((l) => l.producerMemberId === memberId);
+    if (isReferenced) {
+      showNotice(
+        'error',
+        `ไม่สามารถลบ "${target.fullName}" ได้เนื่องจากมีประวัติธุรกรรมหรือล็อตอ้างอิงอยู่`
+      );
+      return;
+    }
+    const nextData: SilkBankData = {
+      ...data,
+      members: data.members.filter((m) => m.id !== memberId),
+    };
+    commitDataMutation(nextData, {
+      title: `ยืนยันลบทะเบียนสมาชิก "${target.fullName}"?`,
+      description: `รหัสสมาชิก ${target.memberCode}`,
+      isDanger: true,
+      deletedMemberIds: [memberId],
+      affectedDetails: [`ลบรายชื่อสมาชิกออกจากแท็บ Members`],
     });
   };
 
@@ -1469,6 +1842,7 @@ export default function App() {
     setIsSyncModalOpen(false);
     setIsUserMgmtOpen(false);
     setIsPriceSettingsOpen(false);
+    setIsChangePasswordOpen(false);
     setIsCreateTxOpen(false);
   };
 
@@ -1735,6 +2109,15 @@ export default function App() {
 
           <button
             type="button"
+            onClick={() => setIsChangePasswordOpen(true)}
+            className="flex w-full min-h-[36px] items-center justify-center gap-1.5 rounded-xl border border-[#D9CEB8] bg-white px-3 py-1.5 text-xs font-medium text-[#1B365D] hover:bg-[#F3ECE0] active:scale-[0.99] transition-all"
+          >
+            <KeyRound className="h-3.5 w-3.5 text-[#B87A14]" />
+            <span>เปลี่ยนรหัสผ่าน</span>
+          </button>
+
+          <button
+            type="button"
             onClick={handleLogoutSystem}
             className="flex w-full min-h-[36px] items-center justify-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-red-50 hover:border-red-200 hover:text-red-700 active:scale-[0.99] transition-all"
           >
@@ -1774,6 +2157,29 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
+            {pendingSyncItem && (gasConnected || hasServerGasEnv || gasUrl) && (
+              <button
+                type="button"
+                onClick={() =>
+                  runGasBackgroundSync(
+                    pendingSyncItem.pendingData,
+                    gasUrl || undefined,
+                    {
+                      baseSnapshot: pendingSyncItem.baseSnapshot,
+                      deletedMemberIds: pendingSyncItem.deletedMemberIds,
+                      deletedProductIds: pendingSyncItem.deletedProductIds,
+                      reason: pendingSyncItem.reason,
+                    }
+                  )
+                }
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 transition-all whitespace-nowrap"
+                title="มีข้อมูลค้างซิงค์ รอส่งเข้า Google Sheet"
+              >
+                <CloudOff className="h-3.5 w-3.5 text-amber-700" />
+                <span>รอส่งซ้ำ (คลิกเพื่อซิงค์)</span>
+              </button>
+            )}
+
             {userRole === 'COMMITTEE' && isAnyCloudConnected && (
               <button
                 type="button"
@@ -1926,6 +2332,18 @@ export default function App() {
 
                   <button
                     type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      setIsChangePasswordOpen(true);
+                    }}
+                    className="flex w-full min-h-[40px] items-center justify-center gap-2 rounded-xl border border-[#D9CEB8] bg-white px-3 text-xs font-medium text-[#1B365D] hover:bg-[#F3ECE0] transition-colors"
+                  >
+                    <KeyRound className="h-3.5 w-3.5 text-[#B87A14]" />
+                    <span>เปลี่ยนรหัสผ่าน</span>
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={handleLogoutSystem}
                     className="flex w-full min-h-[40px] items-center justify-center gap-2 rounded-xl border border-stone-300 bg-white px-3 text-xs font-medium text-stone-700 hover:bg-red-50 hover:text-red-700 transition-colors"
                   >
@@ -2047,6 +2465,7 @@ export default function App() {
                   onCloseCreateModal={() => setIsCreateTxOpen(false)}
                   onCreateTransaction={handleCreateTransaction}
                   onRecordRepayment={handleRecordRepayment}
+                  onVoidTransaction={handleVoidTransaction}
                   onPrintReceipt={(tx) => setPrintingTx(tx)}
                   onSeedStandardProducts={handleSeedStandardProducts}
                   onGoToInventoryCatalog={() => {
@@ -2082,6 +2501,8 @@ export default function App() {
                   initialMemberQuery={initialUrlState.memberQuery}
                   boundMemberCode={authUser.memberCode}
                   onAddMember={handleAddMember}
+                  onUpdateMember={handleUpdateMember}
+                  onDeleteMember={handleDeleteMember}
                   onUpdateMemberPhoto={handleUpdateMemberPhoto}
                 />
               )}
@@ -2198,6 +2619,14 @@ export default function App() {
           onClose={() => setIsPriceSettingsOpen(false)}
         />
       )}
+
+      {/* Self-Service Password Change Modal (All Authenticated Users) */}
+      <ChangePasswordModal
+        isOpen={isChangePasswordOpen}
+        currentUser={authUser}
+        onClose={() => setIsChangePasswordOpen(false)}
+        onSuccessNotice={(msg) => showNotice('success', msg)}
+      />
 
       {/* Explicit Confirmation Modal for Direct Workspace Mutations */}
       <ConfirmMutationModal

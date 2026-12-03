@@ -10,6 +10,7 @@ import { SilkBankData } from '../types/silkBank';
 import {
   DEFAULT_BANK_EMBLEM_SRC,
   formatBankFullAddress,
+  formatMemberFullAddress,
   resolveBankProfile,
 } from '../data/wangHinSaSeed';
 import {
@@ -73,10 +74,10 @@ export const TraceabilityReportsView: React.FC<TraceabilityReportsViewProps> = (
       (m) => m.id === activeLot.producerMemberId
     );
     const inboundTxs = data.transactions.filter(
-      (t) => t.lotId === activeLot.id && t.type === 'INBOUND'
+      (t) => !t.isVoided && t.lotId === activeLot.id && t.type === 'INBOUND'
     );
     const outboundTxs = data.transactions.filter(
-      (t) => t.lotId === activeLot.id && t.type === 'OUTBOUND'
+      (t) => !t.isVoided && t.lotId === activeLot.id && t.type === 'OUTBOUND'
     );
     const adjustments = data.adjustments.filter(
       (a) => a.lotId === activeLot.id
@@ -229,8 +230,7 @@ export const TraceabilityReportsView: React.FC<TraceabilityReportsViewProps> = (
                   </p>
                   <p className="mt-0.5 text-xs text-stone-600">
                     รหัสสมาชิก {traceabilityChain.producer?.memberCode} ·{' '}
-                    {traceabilityChain.producer?.village}{' '}
-                    {traceabilityChain.producer?.subDistrict}
+                    {formatMemberFullAddress(traceabilityChain.producer) || '-'}
                   </p>
                   <p className="mt-1 text-xs text-stone-500">
                     ช่วงเวลาสาวไหม/ผลิต:{' '}

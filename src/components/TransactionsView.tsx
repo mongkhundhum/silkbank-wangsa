@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Ban,
   CheckCircle2,
   Plus,
   Printer,
@@ -13,6 +14,8 @@ import {
   MemberQrScannerModal,
   resolveMemberFromQrPayload,
 } from './MemberQrScannerModal';
+import { resolveBankProfile } from '../data/wangHinSaSeed';
+import { generateNextReceiptNo } from '../utils/offlineSyncQueue';
 import {
   RepaymentMethod,
   SilkBankData,
@@ -49,6 +52,7 @@ interface TransactionsViewProps {
       fabricDetail?: string;
     }
   ) => void;
+  onVoidTransaction?: (txId: string, reason: string) => void;
   onPrintReceipt: (tx: SilkTransaction) => void;
   onSeedStandardProducts?: () => void;
   onGoToInventoryCatalog?: () => void;
@@ -83,8 +87,6 @@ const THAI_SHORT_MONTHS = [
   'พ.ย.',
   'ธ.ค.',
 ];
-
-const DEFAULT_STORAGE_LOCATION = 'ศูนย์การเรียนวังซาพิทยาลัย';
 
 function parseIsoDateParts(isoDate: string): {
   year: number;
@@ -150,11 +152,17 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
   onCloseCreateModal,
   onCreateTransaction,
   onRecordRepayment,
+  onVoidTransaction,
   onPrintReceipt,
   onSeedStandardProducts,
   onGoToInventoryCatalog,
   onGoToMembers,
 }) => {
+  const defaultStorageName = useMemo(
+    () => resolveBankProfile(data.bankProfile).bankName,
+    [data.bankProfile]
+  );
+
   const [searchQuery, setSearchQuery] = useState('');
   const [filterType, setFilterType] = useState<'ALL' | 'INBOUND' | 'OUTBOUND' | 'LOAN_ACTIVE'>('ALL');
 
@@ -173,7 +181,8 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
     generateNextLotNo(new Date().toISOString().slice(0, 10), data.lots)
   );
   const [isLotNoCustom, setIsLotNoCustom] = useState(false);
-  const [storageLocation, setStorageLocation] = useState(DEFAULT_STORAGE_LOCATION);
+  const [storageLocation, setStorageLocation] = useState(defaultStorageName);
+  const [isStorageLocationCustom, setIsStorageLocationCustom] = useState(false);
   const [productionPeriod, setProductionPeriod] = useState(() =>
     formatThaiProductionPeriod(new Date().toISOString().slice(0, 10))
   );
@@ -193,10 +202,20 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
   const [repayMethod, setRepayMethod] = useState<RepaymentMethod>('เงินสด/โอน');
   const [repayAmountInput, setRepayAmountInput] = useState<number>(0);
   const [repayWeightInput, setRepayWeightInput] = useState<number>(0);
-  const [repayFabricName, setRepayFabricName] = useState<string>('ผ้าไหมมัดหมี่');
+  const [repayFabricName, setRepayFabricName] = useState<string>('ผ้าขิดสลับหมี่ ลายบัวลุ่มภู');
   const [repayFabricPieces, setRepayFabricPieces] = useState<number>(1);
   const [repayFabricMeters, setRepayFabricMeters] = useState<number>(2);
   const [repayMarkSettled, setRepayMarkSettled] = useState<boolean>(true);
+
+  // Void Modal state
+  const [voidTargetTx, setVoidTargetTx] = useState<SilkTransaction | null>(null);
+  const [voidReasonInput, setVoidReasonInput] = useState('');
+
+  useEffect(() => {
+    if (!isStorageLocationCustom) {
+      setStorageLocation(defaultStorageName);
+    }
+  }, [defaultStorageName, isStorageLocationCustom]);
 
   // Keep memberId and productId synced when data loads/changes (e.g. after GAS fetch or adding items)
   useEffect(() => {
@@ -318,9 +337,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
     }
 
     const isLoan = subType.startsWith('ยืมวัตถุดิบ');
-    const receiptNo = `RCP-${String(new Date().getFullYear() + 543).slice(2)}${String(
-      new Date().getMonth() + 1
-    ).padStart(2, '0')}-${String(data.transactions.length + 1).padStart(3, '0')}`;
+    const receiptNo = generateNextReceiptNo(data.transactions, txDate);
 
     if (txType === 'INBOUND') {
       if (!lotNoInput.trim()) {
@@ -444,8 +461,10 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
         if (
           filterType === 'LOAN_ACTIVE' &&
           !(
+            !tx.isVoided &&
             tx.subType.startsWith('ยืมวัตถุดิบ') &&
-            tx.repaymentStatus !== 'ชำระคืนแล้ว'
+            tx.repaymentStatus !== 'ชำระคืนแล้ว' &&
+            tx.repaymentStatus !== 'ยกเลิกแล้ว'
           )
         ) {
           return false;
@@ -563,15 +582,22 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                   const product = data.products.find(
                     (p) => p.id === tx.productId
                   );
+                  const isVoided = Boolean(tx.isVoided);
                   const isInbound = tx.type === 'INBOUND';
                   const isLoanPending =
+                    !isVoided &&
                     tx.subType.startsWith('ยืมวัตถุดิบ') &&
-                    tx.repaymentStatus !== 'ชำระคืนแล้ว';
+                    tx.repaymentStatus !== 'ชำระคืนแล้ว' &&
+                    tx.repaymentStatus !== 'ยกเลิกแล้ว';
 
                   return (
                     <tr
                       key={tx.id}
-                      className="hover:bg-stone-50/70 transition-colors"
+                      className={`transition-colors ${
+                        isVoided
+                          ? 'bg-stone-50/80 opacity-60'
+                          : 'hover:bg-stone-50/70'
+                      }`}
                     >
                       <td className="px-4 py-3 align-top">
                         <p className="text-xs font-medium text-stone-900 tabular-nums">
@@ -593,7 +619,11 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                       <td className="px-4 py-3 align-top">
                         <p
                           className={`text-xs font-semibold ${
-                            isInbound ? 'text-emerald-800' : 'text-amber-800'
+                            isVoided
+                              ? 'text-stone-500 line-through'
+                              : isInbound
+                              ? 'text-emerald-800'
+                              : 'text-amber-800'
                           }`}
                         >
                           {tx.subType}
@@ -605,7 +635,11 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                       <td className="px-4 py-3 text-right align-top">
                         <p
                           className={`font-mono font-semibold tabular-nums ${
-                            isInbound ? 'text-emerald-800' : 'text-stone-900'
+                            isVoided
+                              ? 'text-stone-400 line-through'
+                              : isInbound
+                              ? 'text-emerald-800'
+                              : 'text-stone-900'
                           }`}
                         >
                           {isInbound ? '+' : '-'}
@@ -616,7 +650,13 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                         </p>
                       </td>
                       <td className="px-4 py-3 text-right align-top">
-                        <p className="font-mono font-semibold text-stone-900 tabular-nums">
+                        <p
+                          className={`font-mono font-semibold tabular-nums ${
+                            isVoided
+                              ? 'text-stone-400 line-through'
+                              : 'text-stone-900'
+                          }`}
+                        >
                           {formatBaht(tx.totalValue)}
                         </p>
                         <p className="font-mono text-xs text-stone-500 tabular-nums">
@@ -626,7 +666,9 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                       <td className="px-4 py-3 align-top">
                         <p
                           className={`text-xs font-medium ${
-                            tx.repaymentStatus === 'เกินกำหนด'
+                            isVoided || tx.repaymentStatus === 'ยกเลิกแล้ว'
+                              ? 'text-red-700 font-semibold'
+                              : tx.repaymentStatus === 'เกินกำหนด'
                               ? 'text-red-700'
                               : tx.repaymentStatus === 'รอชำระคืน'
                               ? 'text-amber-800'
@@ -635,14 +677,24 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                               : 'text-stone-500'
                           }`}
                         >
-                          {tx.repaymentStatus}
+                          {isVoided ? 'ยกเลิกรายการแล้ว' : tx.repaymentStatus}
                         </p>
-                        {tx.dueDate && tx.repaymentStatus !== 'ชำระคืนแล้ว' && (
-                          <p className="text-[11px] text-stone-500 tabular-nums">
-                            ครบกำหนด {formatThaiDate(tx.dueDate)}
+                        {isVoided && tx.voidReason && (
+                          <p className="text-[11px] text-red-600">
+                            เหตุผล: {tx.voidReason}
                           </p>
                         )}
-                        {(tx.repaidAmount > 0 || tx.repaidWeightKg > 0 || tx.repaymentMethod) &&
+                        {!isVoided &&
+                          tx.dueDate &&
+                          tx.repaymentStatus !== 'ชำระคืนแล้ว' && (
+                            <p className="text-[11px] text-stone-500 tabular-nums">
+                              ครบกำหนด {formatThaiDate(tx.dueDate)}
+                            </p>
+                          )}
+                        {!isVoided &&
+                          (tx.repaidAmount > 0 ||
+                            tx.repaidWeightKg > 0 ||
+                            tx.repaymentMethod) &&
                           tx.repaymentStatus !== 'ไม่มียอดค้าง' &&
                           tx.subType.startsWith('ยืมวัตถุดิบ') && (
                             <div className="mt-0.5 space-y-0.5 text-[11px] text-stone-500">
@@ -654,14 +706,17 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                               {tx.repaymentMethod === 'ผ้าไหมทอเสร็จ' && (
                                 <p className="text-[#88294B] font-medium">
                                   คืนเป็นผ้าไหมทอเสร็จ
-                                  {tx.repaidFabricDetail ? `: ${tx.repaidFabricDetail}` : ''}
+                                  {tx.repaidFabricDetail
+                                    ? `: ${tx.repaidFabricDetail}`
+                                    : ''}
                                 </p>
                               )}
-                              {tx.repaymentMethod === 'เส้นไหม' && tx.repaidWeightKg > 0 && (
-                                <p className="font-mono tabular-nums">
-                                  คืนเส้นไหม {tx.repaidWeightKg.toFixed(1)} กก.
-                                </p>
-                              )}
+                              {tx.repaymentMethod === 'เส้นไหม' &&
+                                tx.repaidWeightKg > 0 && (
+                                  <p className="font-mono tabular-nums">
+                                    คืนเส้นไหม {tx.repaidWeightKg.toFixed(1)} กก.
+                                  </p>
+                                )}
                             </div>
                           )}
                       </td>
@@ -691,7 +746,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                                 setRepayWeightInput(
                                   defaultMethod === 'เส้นไหม' ? remainingKg : 0
                                 );
-                                setRepayFabricName('ผ้าไหมมัดหมี่');
+                                setRepayFabricName('ผ้าขิดสลับหมี่ ลายบัวลุ่มภู');
                                 setRepayFabricPieces(1);
                                 setRepayFabricMeters(2);
                                 setRepayMarkSettled(true);
@@ -700,6 +755,20 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                             >
                               <CheckCircle2 className="h-3.5 w-3.5" />
                               รับคืน
+                            </button>
+                          )}
+                          {!isVoided && userRole === 'COMMITTEE' && onVoidTransaction && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setVoidTargetTx(tx);
+                                setVoidReasonInput('');
+                              }}
+                              className="inline-flex min-h-[32px] items-center gap-1 rounded-md border border-red-200 bg-white px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50 whitespace-nowrap"
+                              title="ยกเลิกรายการที่คีย์ผิดและปรับสต็อกอัตโนมัติ"
+                            >
+                              <Ban className="h-3.5 w-3.5" />
+                              ยกเลิก
                             </button>
                           )}
                           <button
@@ -1076,7 +1145,10 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                     <input
                       type="text"
                       value={storageLocation}
-                      onChange={(e) => setStorageLocation(e.target.value)}
+                      onChange={(e) => {
+                        setIsStorageLocationCustom(true);
+                        setStorageLocation(e.target.value);
+                      }}
                       className="mt-1 min-h-[42px] w-full rounded-lg border border-stone-300 px-3 text-sm text-stone-900 focus:border-[#1B365D] focus:outline-none"
                     />
                   </div>
@@ -1202,19 +1274,31 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
       {/* Repayment Recording Modal */}
       {repayTx && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/50 p-4 overflow-y-auto"
+          className="fixed inset-0 z-50 flex items-start justify-center bg-stone-900/50 p-4 overflow-y-auto"
           role="dialog"
           aria-modal="true"
         >
-          <div className="my-8 w-full max-w-lg rounded-2xl border border-[#E6DEC8] bg-white p-6 shadow-xl">
-            <h3 className="text-base font-semibold text-[#1B365D]">
-              บันทึกการชำระคืน / ส่งคืนวัตถุดิบหรือผ้าไหมทอเสร็จ
-            </h3>
-            <p className="mt-1 text-xs text-stone-500">
-              เลขที่ {repayTx.receiptNo} · ยอดเดิม {formatBaht(repayTx.totalValue)}{' '}
-              บาท ({repayTx.weightKg} กก.) · คงค้าง{' '}
-              {formatBaht(Math.max(0, repayTx.totalValue - repayTx.repaidAmount))} บาท
-            </p>
+          <div className="my-auto w-full max-w-lg rounded-2xl border border-[#E6DEC8] bg-white p-6 shadow-xl">
+            <div className="flex items-start justify-between gap-2 border-b border-[#E6DEC8] pb-3">
+              <div>
+                <h3 className="text-base font-semibold text-[#1B365D]">
+                  บันทึกการชำระคืน / ส่งคืนวัตถุดิบหรือผ้าไหมทอเสร็จ
+                </h3>
+                <p className="mt-1 text-xs text-stone-500">
+                  เลขที่ {repayTx.receiptNo} · ยอดเดิม {formatBaht(repayTx.totalValue)}{' '}
+                  บาท ({repayTx.weightKg} กก.) · คงค้าง{' '}
+                  {formatBaht(Math.max(0, repayTx.totalValue - repayTx.repaidAmount))} บาท
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRepayTx(null)}
+                className="rounded-lg p-1 text-stone-400 hover:bg-stone-100 hover:text-stone-700 shrink-0"
+                aria-label="ปิดหน้าต่าง"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
 
             {/* Repayment Method Selector */}
             <div className="mt-4">
@@ -1268,15 +1352,15 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                       type="text"
                       value={repayFabricName}
                       onChange={(e) => setRepayFabricName(e.target.value)}
-                      placeholder="เช่น ผ้าไหมมัดหมี่ 2 ตะกอ, ผ้าไหมลายขิด..."
+                      placeholder="เช่น ผ้าขิดสลับหมี่ ลายบัวลุ่มภู, ผ้าขิดลายขอหนองบัวลำภู..."
                       className="mt-1 min-h-[40px] w-full rounded-lg border border-[#D9CEB8] bg-white px-3 text-sm text-stone-900 focus:border-[#1B365D] focus:outline-none"
                     />
                     <div className="mt-1.5 flex flex-wrap gap-1.5">
                       {[
+                        'ผ้าขิดสลับหมี่ ลายบัวลุ่มภู',
+                        'ผ้าขิดลายขอหนองบัวลำภู',
+                        'ผ้าไหมลายขิดดอกบัวหลวง',
                         'ผ้าไหมมัดหมี่',
-                        'ผ้าไหมลายขิด',
-                        'ผ้าไหมพื้นเรียบ',
-                        'ผ้าซิ่นตีนแดง',
                       ].map((preset) => (
                         <button
                           key={preset}
@@ -1409,6 +1493,79 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                 className="min-h-[40px] rounded-lg bg-[#1E3A5F] px-4 py-2 text-xs font-medium text-white hover:bg-[#142947]"
               >
                 {repayMarkSettled ? 'ยืนยันบันทึกชำระคืนครบแล้ว' : 'บันทึกชำระคืนบางส่วน'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Void Transaction Modal */}
+      {voidTargetTx && onVoidTransaction && (
+        <div
+          className="fixed inset-0 z-50 flex items-start justify-center bg-stone-900/50 p-4 overflow-y-auto"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="my-auto w-full max-w-md rounded-2xl border border-red-200 bg-white p-6 shadow-xl">
+            <div className="flex items-start justify-between gap-2 border-b border-stone-200 pb-3">
+              <div>
+                <h3 className="text-base font-bold text-red-800">
+                  ยกเลิกรายการ {voidTargetTx.receiptNo}?
+                </h3>
+                <p className="mt-0.5 text-xs text-stone-600">
+                  {voidTargetTx.subType} · {voidTargetTx.weightKg.toFixed(1)} กก. · ล็อต{' '}
+                  {voidTargetTx.lotNo}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setVoidTargetTx(null)}
+                className="rounded-lg p-1 text-stone-400 hover:bg-stone-100 hover:text-stone-700 shrink-0"
+                aria-label="ปิดหน้าต่าง"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-3">
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 leading-relaxed">
+                เมื่อยกเลิกรายการแล้ว ระบบจะปรับคืน/หักสต็อกในล็อต{' '}
+                <strong>{voidTargetTx.lotNo}</strong> ให้อัตโนมัติ และไม่นำรายการนี้ไปคำนวณในรายงานหรือยอดบัญชี
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-stone-700">
+                  สาเหตุการยกเลิก (ระบุเพื่อบันทึกตรวจสอบ)
+                </label>
+                <input
+                  type="text"
+                  value={voidReasonInput}
+                  onChange={(e) => setVoidReasonInput(e.target.value)}
+                  placeholder="เช่น คีย์น้ำหนักผิด, เลือกรายชื่อสมาชิกผิด..."
+                  className="mt-1 min-h-[40px] w-full rounded-lg border border-stone-300 px-3 text-sm focus:border-red-600 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="mt-5 flex justify-end gap-2 border-t border-stone-200 pt-4">
+              <button
+                type="button"
+                onClick={() => setVoidTargetTx(null)}
+                className="min-h-[40px] rounded-lg border border-stone-300 bg-white px-4 py-2 text-xs font-medium text-stone-700 hover:bg-stone-50"
+              >
+                ปิด
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onVoidTransaction(
+                    voidTargetTx.id,
+                    voidReasonInput.trim() || 'ยกเลิกรายการโดยกรรมการคลัง'
+                  );
+                  setVoidTargetTx(null);
+                }}
+                className="min-h-[40px] rounded-lg bg-red-700 px-4 py-2 text-xs font-medium text-white hover:bg-red-800"
+              >
+                ยืนยันยกเลิกรายการและปรับสต็อก
               </button>
             </div>
           </div>

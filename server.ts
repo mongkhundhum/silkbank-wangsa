@@ -111,6 +111,7 @@ interface ServerBankProfile {
   subDistrict: string;
   district: string;
   province: string;
+  postalCode?: string;
   phone: string;
   chairpersonName: string;
   registrarTitle: string;
@@ -129,6 +130,7 @@ const DEFAULT_SERVER_BANK_PROFILE: ServerBankProfile = {
   subDistrict: 'ต.วังหินซา',
   district: 'อ.เมือง',
   province: 'จ.อุดรธานี',
+  postalCode: '',
   phone: '081-942-3810',
   chairpersonName: 'นางบัวผัน ศรีลาชัย',
   registrarTitle: 'ประธานกลุ่มฯ / นายทะเบียน',
@@ -344,6 +346,12 @@ function sanitizeBankProfileInput(
         DEFAULT_SERVER_BANK_PROFILE.province,
         80
       ),
+      postalCode: cleanProfileText(
+        obj.postalCode,
+        DEFAULT_SERVER_BANK_PROFILE.postalCode || '',
+        16,
+        true
+      ),
       phone: cleanProfileText(
         obj.phone,
         DEFAULT_SERVER_BANK_PROFILE.phone,
@@ -415,6 +423,7 @@ function bankProfileToSheetRows(profile: ServerBankProfile): string[][] {
     ['subDistrict', profile.subDistrict],
     ['district', profile.district],
     ['province', profile.province],
+    ['postalCode', profile.postalCode || ''],
     ['phone', profile.phone],
     ['chairpersonName', profile.chairpersonName],
     ['registrarTitle', profile.registrarTitle],
@@ -1146,6 +1155,86 @@ async function startServer() {
         role: req.authUser!.role,
         memberCode: req.authUser!.memberCode,
       },
+    });
+  });
+
+  app.post('/api/auth/change-password', requireAuth(), async (req: AuthenticatedRequest, res) => {
+    const clientIp = req.ip || 'unknown';
+    if (!checkRateLimit(`chg-pwd:${req.authUser!.sub}:${clientIp}`, 12)) {
+      return res.status(429).json({
+        ok: false,
+        error: 'มีการเปลี่ยนรหัสผ่านบ่อยเกินไป กรุณารอสักครู่แล้วลองใหม่',
+      });
+    }
+
+    const userId = req.authUser!.sub;
+    if (userId.startsWith('env-')) {
+      return res.status(400).json({
+        ok: false,
+        error: 'บัญชีรหัสผ่านด่วนไม่สามารถเปลี่ยนรหัสผ่านผ่านหน้าเว็บได้ กรุณาให้กรรมการสร้างบัญชีส่วนตัวให้',
+      });
+    }
+
+    const currentPassword =
+      typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';
+    const newPassword =
+      typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+
+    if (!currentPassword || currentPassword.length > 128) {
+      return res.status(400).json({
+        ok: false,
+        error: 'กรุณากรอกรหัสผ่านเดิมให้ถูกต้อง',
+      });
+    }
+    if (newPassword.length < 6 || newPassword.length > 128) {
+      return res.status(400).json({
+        ok: false,
+        error: 'รหัสผ่านใหม่ต้องมีความยาว 6-128 ตัวอักษร',
+      });
+    }
+    if (currentPassword === newPassword) {
+      return res.status(400).json({
+        ok: false,
+        error: 'รหัสผ่านใหม่ต้องไม่ซ้ำกับรหัสผ่านเดิม',
+      });
+    }
+
+    const users = loadStoredUsers();
+    const targetIdx = users.findIndex((u) => u.id === userId);
+    if (targetIdx === -1) {
+      return res.status(404).json({
+        ok: false,
+        error: 'ไม่พบบัญชีผู้ใช้ในระบบ',
+      });
+    }
+
+    const target = users[targetIdx];
+    if (!verifyPassword(currentPassword, target.salt, target.passwordHash)) {
+      return res.status(401).json({
+        ok: false,
+        error: 'รหัสผ่านเดิมไม่ถูกต้อง',
+      });
+    }
+
+    const { salt, hash } = hashPassword(newPassword);
+    const nextUsers = users.map((u, idx) =>
+      idx === targetIdx ? { ...u, salt, passwordHash: hash } : u
+    );
+    saveStoredUsers(nextUsers);
+
+    const configuredGas = getConfiguredGasUrl();
+    let sheetSynced = false;
+    let sheetSyncError: string | undefined;
+    if (configuredGas) {
+      const syncRes = await syncUsersToGasUrl(configuredGas, nextUsers);
+      sheetSynced = syncRes.ok;
+      sheetSyncError = syncRes.error;
+    }
+
+    return res.json({
+      ok: true,
+      sheetSynced,
+      sheetSyncError,
     });
   });
 

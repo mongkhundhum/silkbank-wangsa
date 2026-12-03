@@ -221,6 +221,28 @@ export async function syncUsersWithGoogleSheet(
   };
 }
 
+export async function changeOwnPassword(input: {
+  currentPassword: string;
+  newPassword: string;
+}): Promise<{ sheetSynced: boolean; sheetSyncError?: string }> {
+  const res = await fetch('/api/auth/change-password', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...getRoleAuthHeaders(),
+    },
+    body: JSON.stringify(input),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok || !json.ok) {
+    throw new Error(json?.error || 'เปลี่ยนรหัสผ่านไม่สำเร็จ');
+  }
+  return {
+    sheetSynced: Boolean(json.sheetSynced),
+    sheetSyncError: json.sheetSyncError,
+  };
+}
+
 export function logoutRoleSession(): void {
   memorySessionToken = null;
 }

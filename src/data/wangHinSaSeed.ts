@@ -1,7 +1,7 @@
-import { BankProfile, SilkBankData, SilkProduct } from '../types/silkBank';
+import { BankProfile, Member, SilkBankData, SilkProduct } from '../types/silkBank';
 
 export const DEFAULT_BANK_EMBLEM_SRC =
-  '/src/assets/images/silk_heritage_emblem_1796031445317.jpg';
+  '/src/assets/images/nongbualamphu_bualumphu_emblem_1796270806889.jpg';
 
 export const DEFAULT_BANK_PROFILE: BankProfile = {
   bankName: 'ธนาคารไหม ชุมชนบ้านวังหินซา',
@@ -13,6 +13,7 @@ export const DEFAULT_BANK_PROFILE: BankProfile = {
   subDistrict: 'ต.วังหินซา',
   district: 'อ.เมือง',
   province: 'จ.อุดรธานี',
+  postalCode: '',
   phone: '081-942-3810',
   chairpersonName: 'นางบัวผัน ศรีลาชัย',
   registrarTitle: 'ประธานกลุ่มฯ / นายทะเบียน',
@@ -42,6 +43,10 @@ export function resolveBankProfile(
       profile?.subDistrict?.trim() || DEFAULT_BANK_PROFILE.subDistrict,
     district: profile?.district?.trim() || DEFAULT_BANK_PROFILE.district,
     province: profile?.province?.trim() || DEFAULT_BANK_PROFILE.province,
+    postalCode:
+      profile?.postalCode !== undefined
+        ? profile.postalCode.trim()
+        : DEFAULT_BANK_PROFILE.postalCode || '',
     phone:
       profile?.phone !== undefined
         ? profile.phone.trim()
@@ -61,7 +66,31 @@ export function resolveBankProfile(
 }
 
 export function formatBankFullAddress(profile: BankProfile): string {
-  return [profile.address, profile.subDistrict, profile.district, profile.province]
+  return [
+    profile.address,
+    profile.subDistrict,
+    profile.district,
+    profile.province,
+    profile.postalCode,
+  ]
+    .map((part) => (part || '').trim())
+    .filter(Boolean)
+    .join(' ');
+}
+
+export function formatMemberFullAddress(
+  member?: Partial<
+    Pick<Member, 'village' | 'subDistrict' | 'district' | 'province' | 'postalCode'>
+  > | null
+): string {
+  if (!member) return '';
+  return [
+    member.village,
+    member.subDistrict,
+    member.district,
+    member.province,
+    member.postalCode,
+  ]
     .map((part) => (part || '').trim())
     .filter(Boolean)
     .join(' ');
@@ -166,6 +195,8 @@ export const WANG_HIN_SA_SEED: SilkBankData = {
       village: 'บ้านวังหินซา หมู่ 5',
       subDistrict: 'ต.วังหินซา',
       district: 'อ.เมือง',
+      province: 'จ.อุดรธานี',
+      postalCode: '41000',
       role: 'ผู้ผลิตเส้นไหม',
       communityGroup: 'กลุ่มวิสาหกิจชุมชนธนาคารไหมบ้านวังหินซา',
       joinedDate: '2024-02-15',
@@ -180,6 +211,8 @@ export const WANG_HIN_SA_SEED: SilkBankData = {
       village: 'บ้านวังหินซา หมู่ 5',
       subDistrict: 'ต.วังหินซา',
       district: 'อ.เมือง',
+      province: 'จ.อุดรธานี',
+      postalCode: '41000',
       role: 'ทั้งสองอย่าง',
       communityGroup: 'กลุ่มวิสาหกิจชุมชนธนาคารไหมบ้านวังหินซา',
       joinedDate: '2024-02-18',
@@ -194,6 +227,8 @@ export const WANG_HIN_SA_SEED: SilkBankData = {
       village: 'บ้านวังหินซา หมู่ 5',
       subDistrict: 'ต.วังหินซา',
       district: 'อ.เมือง',
+      province: 'จ.อุดรธานี',
+      postalCode: '41000',
       role: 'ผู้ผลิตเส้นไหม',
       communityGroup: 'กลุ่มวิสาหกิจชุมชนธนาคารไหมบ้านวังหินซา',
       joinedDate: '2024-03-04',
@@ -208,6 +243,8 @@ export const WANG_HIN_SA_SEED: SilkBankData = {
       village: 'บ้านวังหินซา หมู่ 5',
       subDistrict: 'ต.วังหินซา',
       district: 'อ.เมือง',
+      province: 'จ.อุดรธานี',
+      postalCode: '41000',
       role: 'ผู้รับซื้อ-ผู้ทอ',
       communityGroup: 'กลุ่มทอผ้าไหมลายขิดบ้านวังหินซา',
       joinedDate: '2024-04-12',
@@ -222,6 +259,8 @@ export const WANG_HIN_SA_SEED: SilkBankData = {
       village: 'บ้านวังหินซา หมู่ 6',
       subDistrict: 'ต.วังหินซา',
       district: 'อ.เมือง',
+      province: 'จ.อุดรธานี',
+      postalCode: '41000',
       role: 'ผู้ผลิตเส้นไหม',
       communityGroup: 'กลุ่มวิสาหกิจชุมชนธนาคารไหมบ้านวังหินซา',
       joinedDate: '2024-06-20',
@@ -236,6 +275,8 @@ export const WANG_HIN_SA_SEED: SilkBankData = {
       village: 'บ้านวังหินซา หมู่ 5',
       subDistrict: 'ต.วังหินซา',
       district: 'อ.เมือง',
+      province: 'จ.อุดรธานี',
+      postalCode: '41000',
       role: 'ผู้รับซื้อ-ผู้ทอ',
       communityGroup: 'กลุ่มสตรีทอผ้าบ้านวังหินซา',
       joinedDate: '2024-08-05',
@@ -250,6 +291,8 @@ export const WANG_HIN_SA_SEED: SilkBankData = {
       village: 'บ้านวังหินซา หมู่ 6',
       subDistrict: 'ต.วังหินซา',
       district: 'อ.เมือง',
+      province: 'จ.อุดรธานี',
+      postalCode: '41000',
       role: 'ทั้งสองอย่าง',
       communityGroup: 'กลุ่มวิสาหกิจชุมชนธนาคารไหมบ้านวังหินซา',
       joinedDate: '2025-01-14',
@@ -264,6 +307,8 @@ export const WANG_HIN_SA_SEED: SilkBankData = {
       village: 'บ้านวังหินซา หมู่ 5',
       subDistrict: 'ต.วังหินซา',
       district: 'อ.เมือง',
+      province: 'จ.อุดรธานี',
+      postalCode: '41000',
       role: 'ผู้ผลิตเส้นไหม',
       communityGroup: 'กลุ่มวิสาหกิจชุมชนธนาคารไหมบ้านวังหินซา',
       joinedDate: '2025-03-09',

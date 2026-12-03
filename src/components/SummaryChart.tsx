@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   Bar,
   BarChart,
@@ -17,6 +17,11 @@ import {
   formatKg,
   MonthlyTurnoverPoint,
 } from '../utils/analytics';
+import {
+  SILK_FLOW_EASE,
+  SilkFlowRibbon,
+  SilkValueTransition,
+} from './SilkFlowRibbon';
 
 interface SummaryChartProps {
   transactions: SilkTransaction[];
@@ -145,6 +150,8 @@ export const SummaryChart: React.FC<SummaryChartProps> = ({ transactions }) => {
     }));
   }, [monthlyPoints, granularity]);
 
+  const shouldReduceMotion = useReducedMotion();
+
   const totals = useMemo(() => {
     const inboundKg = chartPoints.reduce((s, p) => s + p.inboundKg, 0);
     const outboundKg = chartPoints.reduce((s, p) => s + p.outboundKg, 0);
@@ -155,11 +162,13 @@ export const SummaryChart: React.FC<SummaryChartProps> = ({ transactions }) => {
     };
   }, [chartPoints]);
 
+  const flowSignature = `${granularity}-${transactions.length}-${totals.inboundKg.toFixed(1)}-${totals.outboundKg.toFixed(1)}`;
+
   return (
     <div className="silk-card rounded-2xl border border-[#E6DEC8] bg-white p-5 sm:p-6 h-full flex flex-col justify-between">
       <div>
         {/* Header & Granularity Switcher */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EFE9DA] pb-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5">
           <div className="flex items-start gap-3">
             <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F4EFE4] text-[#1B365D]">
               <BarChart3 className="h-4 w-4" />
@@ -213,6 +222,7 @@ export const SummaryChart: React.FC<SummaryChartProps> = ({ transactions }) => {
             </button>
           </div>
         </div>
+        <SilkFlowRibbon variant="divider" pulseKey={flowSignature} />
 
         {/* Summary KPI Strip for Committee */}
         {chartPoints.length > 0 && (
@@ -220,13 +230,21 @@ export const SummaryChart: React.FC<SummaryChartProps> = ({ transactions }) => {
             <div>
               <p className="text-[11px] text-stone-500">รับฝาก / รับซื้อรวม</p>
               <p className="font-mono text-sm font-semibold text-[#1B365D] tabular-nums">
-                +{formatKg(totals.inboundKg)} กก.
+                <SilkValueTransition
+                  valueKey={`${granularity}-${totals.inboundKg.toFixed(1)}`}
+                >
+                  +{formatKg(totals.inboundKg)} กก.
+                </SilkValueTransition>
               </p>
             </div>
             <div>
               <p className="text-[11px] text-stone-500">เบิกจ่าย / ยืมทอรวม</p>
               <p className="font-mono text-sm font-semibold text-[#92600A] tabular-nums">
-                -{formatKg(totals.outboundKg)} กก.
+                <SilkValueTransition
+                  valueKey={`${granularity}-${totals.outboundKg.toFixed(1)}`}
+                >
+                  -{formatKg(totals.outboundKg)} กก.
+                </SilkValueTransition>
               </p>
             </div>
             <div>
@@ -241,8 +259,12 @@ export const SummaryChart: React.FC<SummaryChartProps> = ({ transactions }) => {
                 ) : (
                   <TrendingDown className="h-3.5 w-3.5 shrink-0" />
                 )}
-                {totals.netKg >= 0 ? '+' : ''}
-                {formatKg(totals.netKg)} กก.
+                <SilkValueTransition
+                  valueKey={`${granularity}-${totals.netKg.toFixed(1)}`}
+                >
+                  {totals.netKg >= 0 ? '+' : ''}
+                  {formatKg(totals.netKg)} กก.
+                </SilkValueTransition>
               </p>
             </div>
           </div>
@@ -274,54 +296,65 @@ export const SummaryChart: React.FC<SummaryChartProps> = ({ transactions }) => {
           </div>
 
           <div className="h-[250px] sm:h-[270px] w-full min-w-0">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={chartPoints}
-                margin={{ top: 8, right: 8, left: -12, bottom: 2 }}
-                barGap={6}
-                barCategoryGap="24%"
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={granularity}
+                initial={shouldReduceMotion ? false : { opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={shouldReduceMotion ? undefined : { opacity: 0, y: -4 }}
+                transition={{ duration: 0.34, ease: SILK_FLOW_EASE }}
+                className="h-full w-full"
               >
-                <CartesianGrid
-                  strokeDasharray="3 3"
-                  vertical={false}
-                  stroke="#EFE9DA"
-                />
-                <XAxis
-                  dataKey="label"
-                  tick={{ fill: '#57534E', fontSize: 12 }}
-                  axisLine={{ stroke: '#E6DEC8' }}
-                  tickLine={false}
-                />
-                <YAxis
-                  tick={{ fill: '#78716C', fontSize: 11 }}
-                  axisLine={false}
-                  tickLine={false}
-                  tickFormatter={(value: number) => `${value}`}
-                />
-                <Tooltip
-                  content={<CustomSummaryTooltip />}
-                  cursor={{ fill: '#FAF6EC', radius: 8 }}
-                />
-                <Bar
-                  dataKey="inboundKg"
-                  name="รับฝาก / รับซื้อ (กก.)"
-                  fill="#1B365D"
-                  radius={[10, 10, 0, 0]}
-                  maxBarSize={38}
-                  animationDuration={700}
-                  animationEasing="ease-out"
-                />
-                <Bar
-                  dataKey="outboundKg"
-                  name="เบิกจ่าย / ยืมทอ (กก.)"
-                  fill="#C68B24"
-                  radius={[10, 10, 0, 0]}
-                  maxBarSize={38}
-                  animationDuration={700}
-                  animationEasing="ease-out"
-                />
-              </BarChart>
-            </ResponsiveContainer>
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={chartPoints}
+                    margin={{ top: 8, right: 8, left: -12, bottom: 2 }}
+                    barGap={6}
+                    barCategoryGap="24%"
+                  >
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      vertical={false}
+                      stroke="#EFE9DA"
+                    />
+                    <XAxis
+                      dataKey="label"
+                      tick={{ fill: '#57534E', fontSize: 12 }}
+                      axisLine={{ stroke: '#E6DEC8' }}
+                      tickLine={false}
+                    />
+                    <YAxis
+                      tick={{ fill: '#78716C', fontSize: 11 }}
+                      axisLine={false}
+                      tickLine={false}
+                      tickFormatter={(value: number) => `${value}`}
+                    />
+                    <Tooltip
+                      content={<CustomSummaryTooltip />}
+                      cursor={{ fill: '#FAF6EC', radius: 8 }}
+                    />
+                    <Bar
+                      dataKey="inboundKg"
+                      name="รับฝาก / รับซื้อ (กก.)"
+                      fill="#1B365D"
+                      radius={[10, 10, 0, 0]}
+                      maxBarSize={38}
+                      animationDuration={680}
+                      animationEasing="ease-out"
+                    />
+                    <Bar
+                      dataKey="outboundKg"
+                      name="เบิกจ่าย / ยืมทอ (กก.)"
+                      fill="#C68B24"
+                      radius={[10, 10, 0, 0]}
+                      maxBarSize={38}
+                      animationDuration={680}
+                      animationEasing="ease-out"
+                    />
+                  </BarChart>
+                </ResponsiveContainer>
+              </motion.div>
+            </AnimatePresence>
           </div>
         </div>
       )}

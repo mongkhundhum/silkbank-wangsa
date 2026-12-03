@@ -5,8 +5,10 @@ import {
   Check,
   Copy,
   CreditCard,
+  Edit2,
   Eye,
   EyeOff,
+  KeyRound,
   Printer,
   Search,
   Trash2,
@@ -16,7 +18,7 @@ import {
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { Member, MemberRole, SilkBankData, UserRole } from '../types/silkBank';
-import { resolveBankProfile } from '../data/wangHinSaSeed';
+import { formatMemberFullAddress, resolveBankProfile } from '../data/wangHinSaSeed';
 import { MemberIdCardModal } from './MemberIdCardModal';
 import { PassbookPrintModal } from './PassbookPrintModal';
 import {
@@ -29,13 +31,19 @@ import {
   compressMemberPhotoFile,
   sanitizeMemberPhotoUrl,
 } from '../utils/imageHelper';
+import { generateNextMemberCode } from '../utils/offlineSyncQueue';
 
 interface MembersPassbookViewProps {
   data: SilkBankData;
   userRole: UserRole;
   initialMemberQuery?: string;
   boundMemberCode?: string;
-  onAddMember: (member: Member) => void;
+  onAddMember: (
+    member: Member,
+    autoLogin?: { username: string; password: string }
+  ) => void;
+  onUpdateMember?: (member: Member) => void;
+  onDeleteMember?: (memberId: string) => void;
   onUpdateMemberPhoto?: (memberId: string, photoUrl: string | undefined) => void;
 }
 
@@ -45,6 +53,8 @@ export const MembersPassbookView: React.FC<MembersPassbookViewProps> = ({
   initialMemberQuery = '',
   boundMemberCode,
   onAddMember,
+  onUpdateMember,
+  onDeleteMember,
   onUpdateMemberPhoto,
 }) => {
   const isMemberSelfOnly = Boolean(
@@ -104,13 +114,63 @@ export const MembersPassbookView: React.FC<MembersPassbookViewProps> = ({
   const [village, setVillage] = useState(bp.address);
   const [subDistrict, setSubDistrict] = useState(bp.subDistrict);
   const [district, setDistrict] = useState(bp.district);
+  const [province, setProvince] = useState(bp.province);
+  const [postalCode, setPostalCode] = useState(bp.postalCode || '');
   const [memberRole, setMemberRole] = useState<MemberRole>('ผู้ผลิตเส้นไหม');
   const [communityGroup, setCommunityGroup] = useState(bp.organizationName);
   const [newMemberPhotoUrl, setNewMemberPhotoUrl] = useState<string | undefined>(
     undefined
   );
+  const [createLoginNow, setCreateLoginNow] = useState(false);
+  const [newLoginUsername, setNewLoginUsername] = useState('');
+  const [newLoginPassword, setNewLoginPassword] = useState('');
+  const [addFormError, setAddFormError] = useState<string | null>(null);
   const [photoUploadError, setPhotoUploadError] = useState<string | null>(null);
   const [isCompressingPhoto, setIsCompressingPhoto] = useState(false);
+
+  // Edit Member Modal State
+  const [editingMember, setEditingMember] = useState<Member | null>(null);
+  const [editFullName, setEditFullName] = useState('');
+  const [editNationalId, setEditNationalId] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+  const [editVillage, setEditVillage] = useState('');
+  const [editSubDistrict, setEditSubDistrict] = useState('');
+  const [editDistrict, setEditDistrict] = useState('');
+  const [editProvince, setEditProvince] = useState('');
+  const [editPostalCode, setEditPostalCode] = useState('');
+  const [editRole, setEditRole] = useState<MemberRole>('ผู้ผลิตเส้นไหม');
+  const [editGroup, setEditGroup] = useState('');
+  const [editStatus, setEditStatus] = useState<Member['status']>('ใช้งาน');
+
+  const openAddMemberModal = () => {
+    const suggestedCode = generateNextMemberCode(data.members);
+    setNewLoginUsername(suggestedCode.toLowerCase());
+    setNewLoginPassword('');
+    setCreateLoginNow(false);
+    setAddFormError(null);
+    setVillage(bp.address);
+    setSubDistrict(bp.subDistrict);
+    setDistrict(bp.district);
+    setProvince(bp.province);
+    setPostalCode(bp.postalCode || '');
+    setCommunityGroup(bp.organizationName);
+    setIsAddOpen(true);
+  };
+
+  const openEditMemberModal = (member: Member) => {
+    setEditingMember(member);
+    setEditFullName(member.fullName);
+    setEditNationalId(member.nationalId);
+    setEditPhone(member.phone);
+    setEditVillage(member.village);
+    setEditSubDistrict(member.subDistrict);
+    setEditDistrict(member.district);
+    setEditProvince(member.province || '');
+    setEditPostalCode(member.postalCode || '');
+    setEditRole(member.role);
+    setEditGroup(member.communityGroup);
+    setEditStatus(member.status);
+  };
 
   const filteredMembers = useMemo(() => {
     return data.members.filter((m) => {
@@ -121,6 +181,10 @@ export const MembersPassbookView: React.FC<MembersPassbookViewProps> = ({
           m.fullName.toLowerCase().includes(q) ||
           m.memberCode.toLowerCase().includes(q) ||
           m.village.toLowerCase().includes(q) ||
+          m.subDistrict.toLowerCase().includes(q) ||
+          m.district.toLowerCase().includes(q) ||
+          (m.province || '').toLowerCase().includes(q) ||
+          (m.postalCode || '').includes(q) ||
           m.phone.includes(q)
         );
       }
@@ -159,6 +223,7 @@ export const MembersPassbookView: React.FC<MembersPassbookViewProps> = ({
           amountBaht: number;
           runningDepositKg: number;
           statusNote: string;
+          isVoided?: boolean;
         }>,
       };
     }
@@ -177,26 +242,28 @@ export const MembersPassbookView: React.FC<MembersPassbookViewProps> = ({
       let inKg = 0;
       let outKg = 0;
 
-      if (tx.type === 'INBOUND') {
-        if (tx.subType === 'ฝากไว้เฉยๆ' || tx.subType === 'ฝากค้ำประกัน') {
-          inKg = tx.weightKg;
-          runningDepositKg += tx.weightKg;
-          depositedValue += tx.totalValue;
+      if (!tx.isVoided) {
+        if (tx.type === 'INBOUND') {
+          if (tx.subType === 'ฝากไว้เฉยๆ' || tx.subType === 'ฝากค้ำประกัน') {
+            inKg = tx.weightKg;
+            runningDepositKg += tx.weightKg;
+            depositedValue += tx.totalValue;
+          } else {
+            // ขายขาดให้ธนาคาร
+            inKg = tx.weightKg;
+            totalSalesIncome += tx.totalValue;
+          }
         } else {
-          // ขายขาดให้ธนาคาร
-          inKg = tx.weightKg;
-          totalSalesIncome += tx.totalValue;
-        }
-      } else {
-        outKg = tx.weightKg;
-        if (tx.subType === 'ถอนคืนจากยอดฝาก') {
-          runningDepositKg = Math.max(0, runningDepositKg - tx.weightKg);
-        }
-        if (
-          tx.subType.startsWith('ยืมวัตถุดิบ') &&
-          tx.repaymentStatus !== 'ชำระคืนแล้ว'
-        ) {
-          outstandingLoanBaht += Math.max(0, tx.totalValue - tx.repaidAmount);
+          outKg = tx.weightKg;
+          if (tx.subType === 'ถอนคืนจากยอดฝาก') {
+            runningDepositKg = Math.max(0, runningDepositKg - tx.weightKg);
+          }
+          if (
+            tx.subType.startsWith('ยืมวัตถุดิบ') &&
+            tx.repaymentStatus !== 'ชำระคืนแล้ว'
+          ) {
+            outstandingLoanBaht += Math.max(0, tx.totalValue - tx.repaidAmount);
+          }
         }
       }
 
@@ -208,16 +275,18 @@ export const MembersPassbookView: React.FC<MembersPassbookViewProps> = ({
         productName: prod?.name || tx.productId,
         inKg,
         outKg,
-        amountBaht: tx.totalValue,
+        amountBaht: tx.isVoided ? 0 : tx.totalValue,
         runningDepositKg,
-        statusNote:
-          tx.repaymentStatus === 'ไม่มียอดค้าง'
-            ? '-'
-            : tx.repaymentMethod === 'ผ้าไหมทอเสร็จ'
-            ? `${tx.repaymentStatus} (ผ้าไหมทอเสร็จ${
-                tx.repaidFabricDetail ? `: ${tx.repaidFabricDetail}` : ''
-              })`
-            : tx.repaymentStatus,
+        isVoided: Boolean(tx.isVoided),
+        statusNote: tx.isVoided
+          ? `ยกเลิกรายการแล้ว${tx.voidReason ? ` (${tx.voidReason})` : ''}`
+          : tx.repaymentStatus === 'ไม่มียอดค้าง'
+          ? '-'
+          : tx.repaymentMethod === 'ผ้าไหมทอเสร็จ'
+          ? `${tx.repaymentStatus} (ผ้าไหมทอเสร็จ${
+              tx.repaidFabricDetail ? `: ${tx.repaidFabricDetail}` : ''
+            })`
+          : tx.repaymentStatus,
       };
     });
 
@@ -230,10 +299,32 @@ export const MembersPassbookView: React.FC<MembersPassbookViewProps> = ({
     };
   }, [activeMember, data.products, data.transactions]);
 
+  const isActiveMemberReferenced = useMemo(() => {
+    if (!activeMember) return true;
+    return (
+      data.transactions.some((t) => t.memberId === activeMember.id) ||
+      data.lots.some((l) => l.producerMemberId === activeMember.id)
+    );
+  }, [activeMember, data.lots, data.transactions]);
+
   const handleCreateMember = (e: React.FormEvent) => {
     e.preventDefault();
+    setAddFormError(null);
     if (!fullName.trim()) return;
-    const nextCode = `WHS-${String(data.members.length + 1).padStart(3, '0')}`;
+
+    const cleanLoginUser = newLoginUsername.trim().toLowerCase();
+    if (createLoginNow) {
+      if (cleanLoginUser.length < 3) {
+        setAddFormError('ชื่อผู้ใช้ (Username) สำหรับเข้าระบบต้องมีอย่างน้อย 3 ตัวอักษร');
+        return;
+      }
+      if (newLoginPassword.length < 6) {
+        setAddFormError('รหัสผ่านเริ่มต้นต้องมีความยาวอย่างน้อย 6 ตัวอักษร');
+        return;
+      }
+    }
+
+    const nextCode = generateNextMemberCode(data.members);
     const newMember: Member = {
       id: `mem-${Date.now()}`,
       memberCode: nextCode,
@@ -243,20 +334,51 @@ export const MembersPassbookView: React.FC<MembersPassbookViewProps> = ({
       village,
       subDistrict,
       district,
+      province: province.trim() || undefined,
+      postalCode: postalCode.trim() || undefined,
       role: memberRole,
       communityGroup,
       joinedDate: new Date().toISOString().slice(0, 10),
       status: 'ใช้งาน',
       photoUrl: newMemberPhotoUrl,
     };
-    onAddMember(newMember);
+    onAddMember(
+      newMember,
+      createLoginNow
+        ? { username: cleanLoginUser || nextCode.toLowerCase(), password: newLoginPassword }
+        : undefined
+    );
     setSelectedMemberId(newMember.id);
     setFullName('');
     setNationalId('');
     setPhone('');
     setNewMemberPhotoUrl(undefined);
     setPhotoUploadError(null);
+    setCreateLoginNow(false);
+    setNewLoginUsername('');
+    setNewLoginPassword('');
+    setAddFormError(null);
     setIsAddOpen(false);
+  };
+
+  const handleConfirmEditMember = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingMember || !onUpdateMember || !editFullName.trim()) return;
+    onUpdateMember({
+      ...editingMember,
+      fullName: editFullName.trim(),
+      nationalId: editNationalId.trim() || '0000000000000',
+      phone: editPhone.trim() || '-',
+      village: editVillage.trim() || editingMember.village,
+      subDistrict: editSubDistrict.trim() || editingMember.subDistrict,
+      district: editDistrict.trim() || editingMember.district,
+      province: editProvince.trim() || undefined,
+      postalCode: editPostalCode.trim() || undefined,
+      role: editRole,
+      communityGroup: editGroup.trim() || editingMember.communityGroup,
+      status: editStatus,
+    });
+    setEditingMember(null);
   };
 
   const handleProfilePhotoChange = async (
@@ -319,7 +441,7 @@ export const MembersPassbookView: React.FC<MembersPassbookViewProps> = ({
         {userRole === 'COMMITTEE' && (
           <button
             type="button"
-            onClick={() => setIsAddOpen(true)}
+            onClick={openAddMemberModal}
             className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl bg-[#1B365D] px-4 py-2 text-sm font-medium text-white shadow-xs hover:bg-[#142947] active:scale-[0.98] transition-all whitespace-nowrap"
           >
             <UserPlus className="h-4 w-4" />
@@ -340,7 +462,7 @@ export const MembersPassbookView: React.FC<MembersPassbookViewProps> = ({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="ค้นหาชื่อ, รหัสสมาชิก, หมู่บ้าน..."
+                placeholder="ค้นหาชื่อ, รหัสสมาชิก, หมู่บ้าน, จังหวัด..."
                 className="min-h-[38px] w-full rounded-xl border border-stone-300 pl-9 pr-8 text-sm focus:border-[#1B365D] focus:outline-none"
               />
               {searchQuery && (
@@ -394,7 +516,7 @@ export const MembersPassbookView: React.FC<MembersPassbookViewProps> = ({
                 {data.members.length === 0 && userRole === 'COMMITTEE' && (
                   <button
                     type="button"
-                    onClick={() => setIsAddOpen(true)}
+                    onClick={openAddMemberModal}
                     className="mt-3 inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-[#1B365D] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#142947]"
                   >
                     <UserPlus className="h-3.5 w-3.5" />
@@ -438,7 +560,7 @@ export const MembersPassbookView: React.FC<MembersPassbookViewProps> = ({
                         </span>
                       </div>
                       <p className="mt-0.5 text-xs text-stone-600 truncate">
-                        {m.role} · {m.village} {m.subDistrict}
+                        {m.role} · {formatMemberFullAddress(m)}
                       </p>
                       <p className="mt-0.5 text-[11px] text-stone-400 truncate">
                         โทร {m.phone} · {m.communityGroup}
@@ -532,8 +654,7 @@ export const MembersPassbookView: React.FC<MembersPassbookViewProps> = ({
                       <span className="font-mono font-semibold text-stone-900">
                         {activeMember.memberCode}
                       </span>{' '}
-                      · {activeMember.role} · {activeMember.village}{' '}
-                      {activeMember.subDistrict} {activeMember.district}
+                      · {activeMember.role} · {formatMemberFullAddress(activeMember)}
                     </p>
                     <div className="mt-1 flex items-center gap-2 text-xs text-stone-500">
                       <span>
@@ -586,6 +707,29 @@ export const MembersPassbookView: React.FC<MembersPassbookViewProps> = ({
                         <Printer className="h-3.5 w-3.5" />
                         พิมพ์สมุดบัญชี
                       </button>
+                      {userRole === 'COMMITTEE' && onUpdateMember && (
+                        <button
+                          type="button"
+                          onClick={() => openEditMemberModal(activeMember)}
+                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#D9CEB8] bg-[#FCF9F2] px-3 py-1.5 text-xs font-medium text-[#1B365D] hover:bg-[#F3ECE0] active:scale-[0.98] transition-all whitespace-nowrap"
+                        >
+                          <Edit2 className="h-3.5 w-3.5 text-[#B87A14]" />
+                          แก้ไขข้อมูล
+                        </button>
+                      )}
+                      {userRole === 'COMMITTEE' &&
+                        onDeleteMember &&
+                        !isActiveMemberReferenced && (
+                          <button
+                            type="button"
+                            onClick={() => onDeleteMember(activeMember.id)}
+                            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-red-200 bg-white px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 active:scale-[0.98] transition-all whitespace-nowrap"
+                            title="ลบสมาชิก (ลบได้เฉพาะสมาชิกที่ยังไม่มีธุรกรรมหรือล็อตอ้างอิง)"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            ลบ
+                          </button>
+                        )}
                     </div>
                   </div>
                 </div>
@@ -704,7 +848,10 @@ export const MembersPassbookView: React.FC<MembersPassbookViewProps> = ({
                       </tr>
                     ) : (
                       passbookData.ledger.map((row) => (
-                        <tr key={row.id}>
+                        <tr
+                          key={row.id}
+                          className={row.isVoided ? 'opacity-55 bg-stone-50/70' : undefined}
+                        >
                           <td className="px-3 py-2.5 tabular-nums">
                             <p className="font-medium text-stone-900">
                               {formatThaiDate(row.date)}
@@ -714,7 +861,7 @@ export const MembersPassbookView: React.FC<MembersPassbookViewProps> = ({
                             </p>
                           </td>
                           <td className="px-3 py-2.5">
-                            <p className="font-medium text-stone-800">
+                            <p className={`font-medium text-stone-800 ${row.isVoided ? 'line-through' : ''}`}>
                               {row.desc}
                             </p>
                             <p className="text-[11px] text-stone-500">
@@ -728,9 +875,9 @@ export const MembersPassbookView: React.FC<MembersPassbookViewProps> = ({
                             {row.outKg > 0 ? `-${row.outKg.toFixed(1)} กก.` : '-'}
                           </td>
                           <td className="px-3 py-2.5 text-right font-mono font-semibold text-stone-900 tabular-nums">
-                            {formatBaht(row.amountBaht)}
+                            {row.isVoided ? '-' : formatBaht(row.amountBaht)}
                           </td>
-                          <td className="px-3 py-2.5 text-stone-600">
+                          <td className={`px-3 py-2.5 ${row.isVoided ? 'text-red-700 font-medium' : 'text-stone-600'}`}>
                             {row.statusNote}
                           </td>
                         </tr>
@@ -761,11 +908,11 @@ export const MembersPassbookView: React.FC<MembersPassbookViewProps> = ({
       {/* Add Member Modal */}
       {isAddOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/50 p-4"
+          className="fixed inset-0 z-50 flex items-start justify-center bg-stone-900/50 p-4 overflow-y-auto"
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-lg rounded-xl border border-[#E6DEC8] bg-white p-6 shadow-xl">
+          <div className="my-auto w-full max-w-lg rounded-xl border border-[#E6DEC8] bg-white p-6 shadow-xl">
             <div className="flex items-center justify-between border-b border-[#E6DEC8] pb-3">
               <h3 className="text-base font-semibold text-stone-900">
                 ขึ้นทะเบียนสมาชิก / เกษตรกร / กลุ่มทอผ้าใหม่
@@ -774,6 +921,7 @@ export const MembersPassbookView: React.FC<MembersPassbookViewProps> = ({
                 type="button"
                 onClick={() => setIsAddOpen(false)}
                 className="rounded-lg p-1 text-stone-400 hover:text-stone-700"
+                aria-label="ปิดหน้าต่าง"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -837,7 +985,7 @@ export const MembersPassbookView: React.FC<MembersPassbookViewProps> = ({
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block text-xs font-medium text-stone-700">
-                    เลขบัตรประชาชน (13 หลัก)
+                    เลขบัตรประจำตัวประชาชน (13 หลัก)
                   </label>
                   <input
                     type="text"
@@ -861,7 +1009,7 @@ export const MembersPassbookView: React.FC<MembersPassbookViewProps> = ({
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                 <div>
                   <label className="block text-xs font-medium text-stone-700">
                     หมู่บ้าน
@@ -896,6 +1044,34 @@ export const MembersPassbookView: React.FC<MembersPassbookViewProps> = ({
                   />
                 </div>
               </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-xs font-medium text-stone-700">
+                    จังหวัด
+                  </label>
+                  <input
+                    type="text"
+                    value={province}
+                    onChange={(e) => setProvince(e.target.value)}
+                    placeholder="เช่น จ.หนองบัวลำภู"
+                    className="mt-1 min-h-[40px] w-full rounded-lg border border-stone-300 px-2.5 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-stone-700">
+                    รหัสไปรษณีย์
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={10}
+                    value={postalCode}
+                    onChange={(e) => setPostalCode(e.target.value)}
+                    placeholder="เช่น 39170"
+                    className="mt-1 min-h-[40px] w-full rounded-lg border border-stone-300 px-2.5 font-mono text-xs"
+                  />
+                </div>
+              </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block text-xs font-medium text-stone-700">
@@ -926,6 +1102,55 @@ export const MembersPassbookView: React.FC<MembersPassbookViewProps> = ({
                 </div>
               </div>
 
+              {/* Optional immediate Login account creation */}
+              <div className="rounded-xl border border-[#E6DEC8] bg-[#FCF9F2] p-3.5 space-y-2.5">
+                <label className="flex items-center gap-2 text-xs font-semibold text-[#1B365D] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={createLoginNow}
+                    onChange={(e) => setCreateLoginNow(e.target.checked)}
+                    className="h-4 w-4 rounded border-stone-300 accent-[#1B365D]"
+                  />
+                  <KeyRound className="h-3.5 w-3.5 text-[#B87A14]" />
+                  <span>สร้างบัญชีเข้าสู่ระบบให้สมาชิกทันที (ไม่บังคับ)</span>
+                </label>
+
+                {createLoginNow && (
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 pt-1">
+                    <div>
+                      <label className="block text-[11px] font-medium text-stone-700">
+                        ชื่อผู้ใช้ (Username)
+                      </label>
+                      <input
+                        type="text"
+                        value={newLoginUsername}
+                        onChange={(e) => setNewLoginUsername(e.target.value)}
+                        placeholder="เช่น whs-001"
+                        className="mt-1 min-h-[36px] w-full rounded-lg border border-[#D9CEB8] bg-white px-2.5 font-mono text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-stone-700">
+                        รหัสผ่านเริ่มต้น (อย่างน้อย 6 ตัว)
+                      </label>
+                      <input
+                        type="password"
+                        value={newLoginPassword}
+                        onChange={(e) => setNewLoginPassword(e.target.value)}
+                        placeholder="อย่างน้อย 6 ตัวอักษร"
+                        className="mt-1 min-h-[36px] w-full rounded-lg border border-[#D9CEB8] bg-white px-2.5 text-xs"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {addFormError && (
+                <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+                  {addFormError}
+                </p>
+              )}
+
               <div className="flex justify-end gap-2 pt-3 border-t border-stone-200">
                 <button
                   type="button"
@@ -939,6 +1164,177 @@ export const MembersPassbookView: React.FC<MembersPassbookViewProps> = ({
                   className="min-h-[40px] rounded-lg bg-[#1E3A5F] px-4 py-2 text-xs font-medium text-white"
                 >
                   บันทึกข้อมูลสมาชิก
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Member Modal */}
+      {editingMember && (
+        <div
+          className="fixed inset-0 z-50 flex items-start justify-center bg-stone-900/50 p-4 overflow-y-auto"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="my-auto w-full max-w-lg rounded-xl border border-[#E6DEC8] bg-white p-6 shadow-xl">
+            <div className="flex items-center justify-between border-b border-[#E6DEC8] pb-3">
+              <div>
+                <h3 className="text-base font-semibold text-stone-900">
+                  แก้ไขข้อมูลสมาชิก ({editingMember.memberCode})
+                </h3>
+                <p className="text-[11px] text-stone-500">
+                  ปรับปรุงข้อมูลพื้นฐาน บทบาท และสถานะการใช้งาน
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingMember(null)}
+                className="rounded-lg p-1 text-stone-400 hover:bg-stone-100 hover:text-stone-700"
+                aria-label="ปิดหน้าต่าง"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form onSubmit={handleConfirmEditMember} className="mt-4 space-y-3">
+              <div>
+                <label className="block text-xs font-medium text-stone-700">
+                  ชื่อ-นามสกุล หรือ ชื่อกลุ่มทอผ้า
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editFullName}
+                  onChange={(e) => setEditFullName(e.target.value)}
+                  className="mt-1 min-h-[40px] w-full rounded-xl border border-stone-300 px-3 text-sm"
+                />
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-medium text-stone-700">
+                    เลขบัตรประจำตัวประชาชน (13 หลัก)
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={13}
+                    value={editNationalId}
+                    onChange={(e) => setEditNationalId(e.target.value)}
+                    className="mt-1 min-h-[40px] w-full rounded-lg border border-stone-300 px-3 font-mono text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-stone-700">
+                    เบอร์ติดต่อ
+                  </label>
+                  <input
+                    type="text"
+                    value={editPhone}
+                    onChange={(e) => setEditPhone(e.target.value)}
+                    className="mt-1 min-h-[40px] w-full rounded-lg border border-stone-300 px-3 text-sm"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                <div>
+                  <label className="block text-xs font-medium text-stone-700">หมู่บ้าน</label>
+                  <input
+                    type="text"
+                    value={editVillage}
+                    onChange={(e) => setEditVillage(e.target.value)}
+                    className="mt-1 min-h-[40px] w-full rounded-lg border border-stone-300 px-2.5 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-stone-700">ตำบล</label>
+                  <input
+                    type="text"
+                    value={editSubDistrict}
+                    onChange={(e) => setEditSubDistrict(e.target.value)}
+                    className="mt-1 min-h-[40px] w-full rounded-lg border border-stone-300 px-2.5 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-stone-700">อำเภอ</label>
+                  <input
+                    type="text"
+                    value={editDistrict}
+                    onChange={(e) => setEditDistrict(e.target.value)}
+                    className="mt-1 min-h-[40px] w-full rounded-lg border border-stone-300 px-2.5 text-xs"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-xs font-medium text-stone-700">จังหวัด</label>
+                  <input
+                    type="text"
+                    value={editProvince}
+                    onChange={(e) => setEditProvince(e.target.value)}
+                    placeholder="เช่น จ.อุดรธานี"
+                    className="mt-1 min-h-[40px] w-full rounded-lg border border-stone-300 px-2.5 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-stone-700">รหัสไปรษณีย์</label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={10}
+                    value={editPostalCode}
+                    onChange={(e) => setEditPostalCode(e.target.value)}
+                    placeholder="เช่น 41000"
+                    className="mt-1 min-h-[40px] w-full rounded-lg border border-stone-300 px-2.5 font-mono text-xs"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-medium text-stone-700">บทบาท</label>
+                  <select
+                    value={editRole}
+                    onChange={(e) => setEditRole(e.target.value as MemberRole)}
+                    className="mt-1 min-h-[40px] w-full rounded-lg border border-stone-300 bg-white px-3 text-sm"
+                  >
+                    <option value="ผู้ผลิตเส้นไหม">ผู้ผลิตเส้นไหม</option>
+                    <option value="ผู้รับซื้อ-ผู้ทอ">ผู้รับซื้อ-ผู้ทอ</option>
+                    <option value="ทั้งสองอย่าง">ทั้งสองอย่าง</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-stone-700">สถานะสมาชิก</label>
+                  <select
+                    value={editStatus}
+                    onChange={(e) => setEditStatus(e.target.value as Member['status'])}
+                    className="mt-1 min-h-[40px] w-full rounded-lg border border-stone-300 bg-white px-3 text-sm"
+                  >
+                    <option value="ใช้งาน">ใช้งาน</option>
+                    <option value="ระงับชั่วคราว">ระงับชั่วคราว</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-stone-700">สังกัดกลุ่ม</label>
+                <input
+                  type="text"
+                  value={editGroup}
+                  onChange={(e) => setEditGroup(e.target.value)}
+                  className="mt-1 min-h-[40px] w-full rounded-lg border border-stone-300 px-3 text-xs"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-3 border-t border-stone-200">
+                <button
+                  type="button"
+                  onClick={() => setEditingMember(null)}
+                  className="min-h-[40px] rounded-lg border border-stone-300 bg-white px-4 py-2 text-xs font-medium text-stone-700"
+                >
+                  ยกเลิก
+                </button>
+                <button
+                  type="submit"
+                  className="min-h-[40px] rounded-lg bg-[#1B365D] px-5 py-2 text-xs font-medium text-white hover:bg-[#142947]"
+                >
+                  บันทึกการแก้ไข
                 </button>
               </div>
             </form>

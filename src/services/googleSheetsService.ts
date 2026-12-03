@@ -49,6 +49,8 @@ const HEADERS = {
     'joinedDate',
     'status',
     'photoUrl',
+    'province',
+    'postalCode',
   ],
   [SHEET_TABS.PRODUCTS]: [
     'id',
@@ -100,6 +102,10 @@ const HEADERS = {
     'notes',
     'repaymentMethod',
     'repaidFabricDetail',
+    'isVoided',
+    'voidedAt',
+    'voidedBy',
+    'voidReason',
   ],
   [SHEET_TABS.ADJUSTMENTS]: [
     'id',
@@ -309,6 +315,8 @@ function membersToRows(members: Member[]): (string | number | boolean)[][] {
       m.joinedDate,
       m.status,
       m.photoUrl || '',
+      m.province || '',
+      m.postalCode || '',
     ]),
   ];
 }
@@ -380,6 +388,10 @@ function transactionsToRows(
       t.notes || '',
       t.repaymentMethod || '',
       t.repaidFabricDetail || '',
+      t.isVoided ? 'TRUE' : 'FALSE',
+      t.voidedAt || '',
+      t.voidedBy || '',
+      t.voidReason || '',
     ]),
   ];
 }
@@ -420,6 +432,7 @@ function bankProfileToRows(
     ['subDistrict', p.subDistrict],
     ['district', p.district],
     ['province', p.province],
+    ['postalCode', p.postalCode || ''],
     ['phone', p.phone],
     ['chairpersonName', p.chairpersonName],
     ['registrarTitle', p.registrarTitle],
@@ -451,6 +464,7 @@ function parseBankProfileRows(
     subDistrict: map.subDistrict || DEFAULT_BANK_PROFILE.subDistrict,
     district: map.district || DEFAULT_BANK_PROFILE.district,
     province: map.province || DEFAULT_BANK_PROFILE.province,
+    postalCode: map.postalCode ?? DEFAULT_BANK_PROFILE.postalCode,
     phone: map.phone ?? DEFAULT_BANK_PROFILE.phone,
     chairpersonName: map.chairpersonName ?? DEFAULT_BANK_PROFILE.chairpersonName,
     registrarTitle: map.registrarTitle || DEFAULT_BANK_PROFILE.registrarTitle,
@@ -593,6 +607,8 @@ export async function fetchAllDataFromSheets(
       joinedDate: r[10] || new Date().toISOString().slice(0, 10),
       status: (r[11] as Member['status']) || 'ใช้งาน',
       photoUrl: sanitizeMemberPhotoUrl(r[12]) || undefined,
+      province: r[13] ? String(r[13]).trim() || undefined : undefined,
+      postalCode: r[14] ? String(r[14]).trim() || undefined : undefined,
     }));
 
   const products: SilkProduct[] = (byTab[SHEET_TABS.PRODUCTS] || [])
@@ -656,6 +672,10 @@ export async function fetchAllDataFromSheets(
         ? (r[19] as SilkTransaction['repaymentMethod'])
         : undefined,
       repaidFabricDetail: r[20] || undefined,
+      isVoided: String(r[21]).toUpperCase() === 'TRUE' || r[13] === 'ยกเลิกแล้ว',
+      voidedAt: r[22] || undefined,
+      voidedBy: r[23] || undefined,
+      voidReason: r[24] || undefined,
     }));
 
   const adjustments: StockAdjustment[] = (byTab[SHEET_TABS.ADJUSTMENTS] || [])

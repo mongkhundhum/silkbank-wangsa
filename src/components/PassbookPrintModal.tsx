@@ -13,6 +13,7 @@ import { BankProfile, Member } from '../types/silkBank';
 import {
   DEFAULT_BANK_EMBLEM_SRC,
   formatBankFullAddress,
+  formatMemberFullAddress,
   resolveBankProfile,
 } from '../data/wangHinSaSeed';
 import {
@@ -266,8 +267,7 @@ export const PassbookPrintModal: React.FC<PassbookPrintModalProps> = ({
                 <p className="sm:col-span-2">
                   <span className="text-stone-500">ที่อยู่ / สังกัด:</span>{' '}
                   <span className="text-stone-900">
-                    {member.village} {member.subDistrict} {member.district} ·{' '}
-                    {member.communityGroup}
+                    {formatMemberFullAddress(member) || '-'} · {member.communityGroup}
                   </span>
                 </p>
               </div>

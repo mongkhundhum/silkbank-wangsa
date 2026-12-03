@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   Bar,
   BarChart,
@@ -22,6 +22,11 @@ import {
   formatBaht,
   MonthlyFinancialPoint,
 } from '../utils/analytics';
+import {
+  SILK_FLOW_EASE,
+  SilkFlowRibbon,
+  SilkValueTransition,
+} from './SilkFlowRibbon';
 
 interface MonthlyFinancialChartProps {
   transactions: SilkTransaction[];
@@ -191,6 +196,8 @@ export const MonthlyFinancialChart: React.FC<MonthlyFinancialChartProps> = ({
     );
   }, [monthlyPoints, granularity]);
 
+  const shouldReduceMotion = useReducedMotion();
+
   const totals = useMemo(() => {
     return chartPoints.reduce(
       (acc, p) => ({
@@ -210,10 +217,12 @@ export const MonthlyFinancialChart: React.FC<MonthlyFinancialChartProps> = ({
     );
   }, [chartPoints]);
 
+  const flowSignature = `${granularity}-${transactions.length}-${totals.incomeBaht.toFixed(0)}-${totals.expenseBaht.toFixed(0)}`;
+
   return (
     <div className="silk-card rounded-2xl border border-[#E6DEC8] bg-white p-5 sm:p-6">
       {/* Header & Granularity Switcher */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EFE9DA] pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5">
         <div className="flex items-start gap-3">
           <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F4EFE4] text-[#1B365D]">
             <Wallet className="h-4 w-4" />
@@ -267,43 +276,59 @@ export const MonthlyFinancialChart: React.FC<MonthlyFinancialChartProps> = ({
           </button>
         </div>
       </div>
+      <SilkFlowRibbon variant="divider" pulseKey={flowSignature} />
 
       {/* 3-Column Financial Totals Strip */}
       {chartPoints.length > 0 && (
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="rounded-xl border border-emerald-200/70 bg-emerald-50/45 px-4 py-3">
-            <div className="flex items-center justify-between gap-2">
+          <div className="relative overflow-hidden rounded-xl border border-emerald-200/70 bg-emerald-50/45 px-4 py-3">
+            <SilkFlowRibbon variant="card" pulseKey={flowSignature} />
+            <div className="relative z-10 flex items-center justify-between gap-2">
               <p className="text-xs font-medium text-[#166534]">รายรับรวม</p>
               <ArrowDownLeft className="h-4 w-4 text-[#166534]" />
             </div>
-            <p className="mt-1 font-mono text-lg font-bold text-[#166534] tabular-nums">
-              +{formatBaht(totals.incomeBaht)}{' '}
-              <span className="text-xs font-normal text-stone-600">บาท</span>
+            <p className="relative z-10 mt-1 font-mono text-lg font-bold text-[#166534] tabular-nums">
+              <SilkValueTransition
+                valueKey={`${granularity}-${totals.incomeBaht.toFixed(0)}`}
+              >
+                +{formatBaht(totals.incomeBaht)}{' '}
+                <span className="text-xs font-normal text-stone-600">บาท</span>
+              </SilkValueTransition>
             </p>
-            <p className="mt-0.5 text-[11px] text-stone-600 tabular-nums">
-              ขายสด {formatBaht(totals.cashSaleBaht)} · รับคืนยืมทอ{' '}
-              {formatBaht(totals.loanRepaidBaht)} บ.
+            <p className="relative z-10 mt-0.5 text-[11px] text-stone-600 tabular-nums">
+              <SilkValueTransition
+                valueKey={`${granularity}-${totals.cashSaleBaht.toFixed(0)}-${totals.loanRepaidBaht.toFixed(0)}`}
+              >
+                ขายสด {formatBaht(totals.cashSaleBaht)} · รับคืนยืมทอ{' '}
+                {formatBaht(totals.loanRepaidBaht)} บ.
+              </SilkValueTransition>
             </p>
           </div>
 
-          <div className="rounded-xl border border-[#E6DEC8] bg-[#FDF7F8] px-4 py-3">
-            <div className="flex items-center justify-between gap-2">
+          <div className="relative overflow-hidden rounded-xl border border-[#E6DEC8] bg-[#FDF7F8] px-4 py-3">
+            <SilkFlowRibbon variant="card" pulseKey={flowSignature} />
+            <div className="relative z-10 flex items-center justify-between gap-2">
               <p className="text-xs font-medium text-[#88294B]">
                 รายจ่ายรวม (รับซื้อเส้นไหม)
               </p>
               <ArrowUpRight className="h-4 w-4 text-[#88294B]" />
             </div>
-            <p className="mt-1 font-mono text-lg font-bold text-[#88294B] tabular-nums">
-              -{formatBaht(totals.expenseBaht)}{' '}
-              <span className="text-xs font-normal text-stone-600">บาท</span>
+            <p className="relative z-10 mt-1 font-mono text-lg font-bold text-[#88294B] tabular-nums">
+              <SilkValueTransition
+                valueKey={`${granularity}-${totals.expenseBaht.toFixed(0)}`}
+              >
+                -{formatBaht(totals.expenseBaht)}{' '}
+                <span className="text-xs font-normal text-stone-600">บาท</span>
+              </SilkValueTransition>
             </p>
-            <p className="mt-0.5 text-[11px] text-stone-600">
+            <p className="relative z-10 mt-0.5 text-[11px] text-stone-600">
               ยอดจ่ายซื้อขาดเส้นไหมเข้าคลังจากสมาชิก
             </p>
           </div>
 
-          <div className="rounded-xl border border-[#EFE9DA] bg-[#FCF9F2] px-4 py-3">
-            <div className="flex items-center justify-between gap-2">
+          <div className="relative overflow-hidden rounded-xl border border-[#EFE9DA] bg-[#FCF9F2] px-4 py-3">
+            <SilkFlowRibbon variant="card" pulseKey={flowSignature} />
+            <div className="relative z-10 flex items-center justify-between gap-2">
               <p className="text-xs font-medium text-[#1B365D]">
                 ดุลการเงินสุทธิ (รายรับ - รายจ่าย)
               </p>
@@ -314,15 +339,19 @@ export const MonthlyFinancialChart: React.FC<MonthlyFinancialChartProps> = ({
               )}
             </div>
             <p
-              className={`mt-1 font-mono text-lg font-bold tabular-nums ${
+              className={`relative z-10 mt-1 font-mono text-lg font-bold tabular-nums ${
                 totals.netBaht >= 0 ? 'text-[#166534]' : 'text-[#88294B]'
               }`}
             >
-              {totals.netBaht >= 0 ? '+' : ''}
-              {formatBaht(totals.netBaht)}{' '}
-              <span className="text-xs font-normal text-stone-600">บาท</span>
+              <SilkValueTransition
+                valueKey={`${granularity}-${totals.netBaht.toFixed(0)}`}
+              >
+                {totals.netBaht >= 0 ? '+' : ''}
+                {formatBaht(totals.netBaht)}{' '}
+                <span className="text-xs font-normal text-stone-600">บาท</span>
+              </SilkValueTransition>
             </p>
-            <p className="mt-0.5 text-[11px] text-stone-600">
+            <p className="relative z-10 mt-0.5 text-[11px] text-stone-600">
               {totals.netBaht >= 0
                 ? 'กระแสเงินรับมากกว่ารายจ่ายรับซื้อ'
                 : 'อยู่ระหว่างสะสมสต็อกวัตถุดิบเข้าคลัง'}
@@ -356,54 +385,65 @@ export const MonthlyFinancialChart: React.FC<MonthlyFinancialChartProps> = ({
           </div>
 
           <div className="h-[260px] sm:h-[290px] w-full min-w-0">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={chartPoints}
-                margin={{ top: 8, right: 12, left: -4, bottom: 2 }}
-                barGap={6}
-                barCategoryGap="26%"
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={granularity}
+                initial={shouldReduceMotion ? false : { opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={shouldReduceMotion ? undefined : { opacity: 0, y: -4 }}
+                transition={{ duration: 0.34, ease: SILK_FLOW_EASE }}
+                className="h-full w-full"
               >
-                <CartesianGrid
-                  strokeDasharray="3 3"
-                  vertical={false}
-                  stroke="#EFE9DA"
-                />
-                <XAxis
-                  dataKey="label"
-                  tick={{ fill: '#57534E', fontSize: 12 }}
-                  axisLine={{ stroke: '#E6DEC8' }}
-                  tickLine={false}
-                />
-                <YAxis
-                  tick={{ fill: '#78716C', fontSize: 11 }}
-                  axisLine={false}
-                  tickLine={false}
-                  tickFormatter={formatCompactBahtTick}
-                />
-                <Tooltip
-                  content={<CustomFinancialTooltip />}
-                  cursor={{ fill: '#FAF6EC', radius: 8 }}
-                />
-                <Bar
-                  dataKey="incomeBaht"
-                  name="รายรับ (บาท)"
-                  fill="#166534"
-                  radius={[10, 10, 0, 0]}
-                  maxBarSize={42}
-                  animationDuration={700}
-                  animationEasing="ease-out"
-                />
-                <Bar
-                  dataKey="expenseBaht"
-                  name="รายจ่าย (บาท)"
-                  fill="#88294B"
-                  radius={[10, 10, 0, 0]}
-                  maxBarSize={42}
-                  animationDuration={700}
-                  animationEasing="ease-out"
-                />
-              </BarChart>
-            </ResponsiveContainer>
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={chartPoints}
+                    margin={{ top: 8, right: 12, left: -4, bottom: 2 }}
+                    barGap={6}
+                    barCategoryGap="26%"
+                  >
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      vertical={false}
+                      stroke="#EFE9DA"
+                    />
+                    <XAxis
+                      dataKey="label"
+                      tick={{ fill: '#57534E', fontSize: 12 }}
+                      axisLine={{ stroke: '#E6DEC8' }}
+                      tickLine={false}
+                    />
+                    <YAxis
+                      tick={{ fill: '#78716C', fontSize: 11 }}
+                      axisLine={false}
+                      tickLine={false}
+                      tickFormatter={formatCompactBahtTick}
+                    />
+                    <Tooltip
+                      content={<CustomFinancialTooltip />}
+                      cursor={{ fill: '#FAF6EC', radius: 8 }}
+                    />
+                    <Bar
+                      dataKey="incomeBaht"
+                      name="รายรับ (บาท)"
+                      fill="#166534"
+                      radius={[10, 10, 0, 0]}
+                      maxBarSize={42}
+                      animationDuration={680}
+                      animationEasing="ease-out"
+                    />
+                    <Bar
+                      dataKey="expenseBaht"
+                      name="รายจ่าย (บาท)"
+                      fill="#88294B"
+                      radius={[10, 10, 0, 0]}
+                      maxBarSize={42}
+                      animationDuration={680}
+                      animationEasing="ease-out"
+                    />
+                  </BarChart>
+                </ResponsiveContainer>
+              </motion.div>
+            </AnimatePresence>
           </div>
 
           <p className="mt-3 border-t border-[#EFE9DA] pt-2.5 text-[11px] text-stone-500">

@@ -727,11 +727,11 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
       {/* Stock Adjustment Modal */}
       {adjustingLot && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/50 p-4"
+          className="fixed inset-0 z-50 flex items-start justify-center bg-stone-900/50 p-4 overflow-y-auto"
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-md rounded-xl border border-[#E6DEC8] bg-white p-6 shadow-xl">
+          <div className="my-auto w-full max-w-md rounded-xl border border-[#E6DEC8] bg-white p-6 shadow-xl">
             <div className="flex items-center justify-between border-b border-[#E6DEC8] pb-3">
               <h3 className="text-base font-semibold text-stone-900">
                 ปรับปรุงสต็อกล็อต {adjustingLot.lotNo}
@@ -833,11 +833,11 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
       {/* Full Create / Edit Silk Product Modal (Admin Only) */}
       {isProductFormOpen && userRole === 'COMMITTEE' && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/50 backdrop-blur-[2px] p-4 overflow-y-auto"
+          className="fixed inset-0 z-50 flex items-start justify-center bg-stone-900/50 backdrop-blur-[2px] p-4 overflow-y-auto"
           role="dialog"
           aria-modal="true"
         >
-          <div className="my-8 w-full max-w-xl overflow-hidden rounded-3xl border border-[#E6DEC8] bg-white shadow-2xl">
+          <div className="my-auto w-full max-w-xl overflow-hidden rounded-3xl border border-[#E6DEC8] bg-white shadow-2xl">
             <div className="silk-khit-trim" aria-hidden="true" />
             <div className="p-6">
               <div className="flex items-center justify-between border-b border-[#E6DEC8] pb-3">
@@ -1069,16 +1069,26 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
       {/* Quick Valuation Price Edit Modal (Admin Only) */}
       {editingProd && userRole === 'COMMITTEE' && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/50 backdrop-blur-[2px] p-4"
+          className="fixed inset-0 z-50 flex items-start justify-center bg-stone-900/50 backdrop-blur-[2px] p-4 overflow-y-auto"
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-md overflow-hidden rounded-3xl border border-[#E6DEC8] bg-white shadow-2xl">
+          <div className="my-auto w-full max-w-md overflow-hidden rounded-3xl border border-[#E6DEC8] bg-white shadow-2xl">
             <div className="silk-khit-trim" aria-hidden="true" />
             <div className="p-6">
-              <h3 className="text-base font-bold text-[#1B365D]">
-                ตั้งค่าราคาประเมิน: {editingProd.name}
-              </h3>
+              <div className="flex items-start justify-between gap-2 border-b border-[#E6DEC8] pb-3">
+                <h3 className="text-base font-bold text-[#1B365D]">
+                  ตั้งค่าราคาประเมิน: {editingProd.name}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setEditingProd(null)}
+                  className="rounded-lg p-1 text-stone-400 hover:bg-stone-100 hover:text-stone-700 shrink-0"
+                  aria-label="ปิดหน้าต่าง"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
               <div className="mt-4 space-y-3">
                 <div>
                   <label className="block text-xs font-medium text-stone-700">

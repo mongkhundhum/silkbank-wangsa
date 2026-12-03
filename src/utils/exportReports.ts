@@ -1,6 +1,10 @@
 import * as XLSX from 'xlsx';
 import { BankProfile, SilkBankData } from '../types/silkBank';
-import { formatBankFullAddress, resolveBankProfile } from '../data/wangHinSaSeed';
+import {
+  formatBankFullAddress,
+  formatMemberFullAddress,
+  resolveBankProfile,
+} from '../data/wangHinSaSeed';
 import {
   computeExecutiveMetrics,
   computeProductInventory,
@@ -81,7 +85,7 @@ export function exportSericultureExcelReport(data: SilkBankData) {
       'เกรดคุณภาพ',
       'เกษตรกรผู้ผลิต',
       'รหัสสมาชิก',
-      'หมู่บ้าน',
+      'หมู่บ้าน / ที่อยู่แหล่งผลิต',
       'เดือนที่ผลิต',
       'วันที่รับเข้า',
       'อายุจัดเก็บ (วัน)',
@@ -95,7 +99,7 @@ export function exportSericultureExcelReport(data: SilkBankData) {
       const prod = data.products.find((p) => p.id === lot.productId);
       const producer = data.members.find((m) => m.id === lot.producerMemberId);
       const outboundMembers = data.transactions
-        .filter((t) => t.lotId === lot.id && t.type === 'OUTBOUND')
+        .filter((t) => !t.isVoided && t.lotId === lot.id && t.type === 'OUTBOUND')
         .map((t) => {
           const m = data.members.find((mem) => mem.id === t.memberId);
           return `${m?.fullName || t.memberId} (${t.weightKg} กก.)`;
@@ -108,7 +112,7 @@ export function exportSericultureExcelReport(data: SilkBankData) {
         prod?.qualityGrade || '-',
         producer?.fullName || '-',
         producer?.memberCode || '-',
-        producer?.village || '-',
+        formatMemberFullAddress(producer) || '-',
         lot.productionPeriod,
         lot.receivedDate,
         daysBetween(lot.receivedDate),
@@ -155,7 +159,9 @@ export function exportSericultureExcelReport(data: SilkBankData) {
         t.unitPricePerKg,
         t.totalValue,
         t.dueDate || '-',
-        t.repaymentStatus,
+        t.isVoided
+          ? `ยกเลิกรายการแล้ว${t.voidReason ? ` (${t.voidReason})` : ''}`
+          : t.repaymentStatus,
         t.repaidAmount,
       ];
     }),
@@ -188,6 +194,8 @@ export function exportMemberPassbookExcel(
     village: string;
     subDistrict: string;
     district: string;
+    province?: string;
+    postalCode?: string;
     phone: string;
   },
   summary: {
@@ -210,7 +218,7 @@ export function exportMemberPassbookExcel(
     ['ที่ตั้งธนาคาร', fullAddress, 'เบอร์โทรธนาคาร', bp.phone || '-'],
     ['วันที่ออกเอกสาร', formatThaiDate(todayStr)],
     ['รหัสสมาชิก', member.memberCode, 'ชื่อ-นามสกุล', member.fullName],
-    ['บทบาท', member.role, 'ที่อยู่', `${member.village} ${member.subDistrict} ${member.district}`],
+    ['บทบาท', member.role, 'ที่อยู่', formatMemberFullAddress(member) || '-'],
     ['เบอร์ติดต่อ', member.phone],
     [],
     ['สรุปยอดบัญชี', 'จำนวน', 'หน่วย'],

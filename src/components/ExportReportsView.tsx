@@ -80,7 +80,7 @@ export const ExportReportsView: React.FC<ExportReportsViewProps> = ({ data }) =>
             ข้อมูลสมาชิกและล็อตปัจจุบัน
           </p>
           <p className="mt-1.5 font-mono text-sm font-bold text-stone-900 tabular-nums">
-            สมาชิก {data.members.length} ราย · ล็อต {data.lots.length} ล็อต · ธุรกรรม {data.transactions.length} รายการ
+            สมาชิก {data.members.length} ราย · ล็อต {data.lots.length} ล็อต · ธุรกรรม {data.transactions.filter((t) => !t.isVoided).length} รายการ
           </p>
         </div>
         <div className="silk-card rounded-2xl border border-[#E6DEC8] bg-white p-4">

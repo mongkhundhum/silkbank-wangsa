@@ -11,6 +11,8 @@ export interface Member {
   village: string;
   subDistrict: string;
   district: string;
+  province?: string;
+  postalCode?: string;
   role: MemberRole;
   communityGroup: string;
   joinedDate: string;
@@ -74,7 +76,12 @@ export type TransactionSubType =
   | 'ยืมวัตถุดิบไปทอ (คืนเป็นเส้นไหม)'
   | 'ยืมวัตถุดิบไปทอ (คืนเป็นผ้าไหมทอเสร็จ)';
 
-export type RepaymentStatus = 'ไม่มียอดค้าง' | 'รอชำระคืน' | 'ชำระคืนแล้ว' | 'เกินกำหนด';
+export type RepaymentStatus =
+  | 'ไม่มียอดค้าง'
+  | 'รอชำระคืน'
+  | 'ชำระคืนแล้ว'
+  | 'เกินกำหนด'
+  | 'ยกเลิกแล้ว';
 
 export type RepaymentMethod = 'เงินสด/โอน' | 'เส้นไหม' | 'ผ้าไหมทอเสร็จ';
 
@@ -100,6 +107,10 @@ export interface SilkTransaction {
   repaidFabricDetail?: string;
   recordedBy: string;
   notes?: string;
+  isVoided?: boolean;
+  voidedAt?: string;
+  voidedBy?: string;
+  voidReason?: string;
 }
 
 export type AdjustmentReason =
@@ -132,6 +143,7 @@ export interface BankProfile {
   subDistrict: string;
   district: string;
   province: string;
+  postalCode?: string;
   phone: string;
   chairpersonName: string;
   registrarTitle: string;

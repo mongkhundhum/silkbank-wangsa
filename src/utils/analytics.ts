@@ -154,8 +154,10 @@ export function computeSystemAlerts(
   data.transactions
     .filter(
       (tx) =>
+        !tx.isVoided &&
         tx.subType.startsWith('ยืมวัตถุดิบ') &&
         tx.repaymentStatus !== 'ชำระคืนแล้ว' &&
+        tx.repaymentStatus !== 'ยกเลิกแล้ว' &&
         tx.dueDate
     )
     .forEach((tx) => {
@@ -215,6 +217,7 @@ export function computeMonthlyTurnover(
   const map = new Map<string, MonthlyTurnoverPoint>();
 
   transactions.forEach((tx) => {
+    if (tx.isVoided) return;
     const monthKey = tx.date.slice(0, 7); // YYYY-MM
     if (!monthKey || monthKey.length < 7) return;
     if (!map.has(monthKey)) {
@@ -295,6 +298,7 @@ export function computeMonthlyFinancials(
   };
 
   transactions.forEach((tx) => {
+    if (tx.isVoided) return;
     const txMonth = (tx.date || '').slice(0, 7);
     if (!/^\d{4}-\d{2}$/.test(txMonth)) return;
 
@@ -383,24 +387,26 @@ export function computeExecutiveMetrics(data: SilkBankData): ExecutiveMetrics {
     return s + Math.max(0, l.remainingWeightKg) * (prod?.standardSellPricePerKg || 0);
   }, 0);
 
-  const totalInboundKg = data.transactions
+  const activeTxs = data.transactions.filter((t) => !t.isVoided);
+
+  const totalInboundKg = activeTxs
     .filter((t) => t.type === 'INBOUND')
     .reduce((s, t) => s + t.weightKg, 0);
-  const totalOutboundKg = data.transactions
+  const totalOutboundKg = activeTxs
     .filter((t) => t.type === 'OUTBOUND')
     .reduce((s, t) => s + t.weightKg, 0);
 
   const avgInventoryKg = Math.max(totalInventoryKg, 1);
   const turnoverRatio = totalOutboundKg / avgInventoryKg;
 
-  const totalEconomicCirculation = data.transactions.reduce(
+  const totalEconomicCirculation = activeTxs.reduce(
     (s, t) => s + t.totalValue,
     0
   );
 
   // Farmer income from inbound sales/deposits
   const farmerIncomeMap = new Map<string, number>();
-  data.transactions
+  activeTxs
     .filter((t) => t.type === 'INBOUND')
     .forEach((t) => {
       farmerIncomeMap.set(
@@ -417,7 +423,7 @@ export function computeExecutiveMetrics(data: SilkBankData): ExecutiveMetrics {
     farmerCountWithIncome > 0 ? totalFarmerIncome / farmerCountWithIncome : 0;
 
   // Weaver cost savings: marketReferencePrice - actual unitPrice
-  const weaverCostSavings = data.transactions
+  const weaverCostSavings = activeTxs
     .filter((t) => t.type === 'OUTBOUND')
     .reduce((sum, t) => {
       const prod = data.products.find((p) => p.id === t.productId);
@@ -427,7 +433,7 @@ export function computeExecutiveMetrics(data: SilkBankData): ExecutiveMetrics {
     }, 0);
 
   // Loan repayment & NPL
-  const loanTxs = data.transactions.filter((t) =>
+  const loanTxs = activeTxs.filter((t) =>
     t.subType.startsWith('ยืมวัตถุดิบ')
   );
   const totalLoanValue = loanTxs.reduce((s, t) => s + t.totalValue, 0);

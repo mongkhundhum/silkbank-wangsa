@@ -70,11 +70,11 @@ export const ReceiptPrintModal: React.FC<ReceiptPrintModalProps> = ({
 
   return createPortal(
     <div
-      className="print-modal-reset fixed inset-0 z-50 flex items-center justify-center bg-stone-900/50 p-4 overflow-y-auto"
+      className="print-modal-reset fixed inset-0 z-50 flex items-start justify-center bg-stone-900/50 p-4 overflow-y-auto"
       role="dialog"
       aria-modal="true"
     >
-      <div className="print-modal-card w-full max-w-3xl rounded-xl border border-stone-200 bg-white shadow-xl overflow-hidden">
+      <div className="print-modal-card my-auto w-full max-w-3xl rounded-xl border border-stone-200 bg-white shadow-xl overflow-hidden">
         {/* Toolbar (hidden on print) */}
         <div className="no-print flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 px-5 py-3.5">
           <div className="flex items-center gap-2">
@@ -186,6 +186,12 @@ export const ReceiptPrintModal: React.FC<ReceiptPrintModalProps> = ({
                   ? 'ใบรับฝาก / ใบสำคัญรับซื้อเส้นไหม'
                   : 'ใบเบิกถอน / สัญญายืมวัตถุดิบเส้นไหม'}
               </p>
+              {transaction.isVoided && (
+                <div className="mt-2 rounded border-2 border-red-600 bg-red-50 px-2 py-1 text-center text-[11px] font-bold text-red-700">
+                  *** เอกสารนี้ถูกยกเลิกรายการแล้ว (VOID) ***
+                  {transaction.voidReason ? ` · เหตุผล: ${transaction.voidReason}` : ''}
+                </div>
+              )}
             </div>
 
             {/* Meta */}

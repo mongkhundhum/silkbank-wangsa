@@ -17,11 +17,11 @@ import { BankProfile, Member } from '../types/silkBank';
 import {
   DEFAULT_BANK_EMBLEM_SRC,
   formatBankFullAddress,
+  formatMemberFullAddress,
   resolveBankProfile,
 } from '../data/wangHinSaSeed';
 import {
   buildMemberSearchUrl,
-  formatThaiDate,
   maskNationalId,
 } from '../utils/analytics';
 import {
@@ -58,7 +58,6 @@ export const MemberIdCardModal: React.FC<MemberIdCardModalProps> = ({
   const [photoErrorMsg, setPhotoErrorMsg] = useState<string | null>(null);
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
   const [showFullNid, setShowFullNid] = useState(false);
-  const [cardTypeLabel, setCardTypeLabel] = useState('สมาชิกสามัญ');
   const [expiryLabel, setExpiryLabel] = useState('ตลอดสมาชิกภาพ');
   const [emblemError, setEmblemError] = useState(false);
   const [printBlockedHint, setPrintBlockedHint] = useState(false);
@@ -149,18 +148,17 @@ export const MemberIdCardModal: React.FC<MemberIdCardModalProps> = ({
       ? member.nationalId
       : maskNationalId(member.nationalId);
 
-  const issueDateStr = formatThaiDate(new Date().toISOString().slice(0, 10));
   const bp = resolveBankProfile(bankProfile);
   const fullAddress = formatBankFullAddress(bp);
   const emblemSrc = sanitizeMemberPhotoUrl(bp.logoUrl) || DEFAULT_BANK_EMBLEM_SRC;
 
   return createPortal(
     <div
-      className="print-modal-reset fixed inset-0 z-50 flex items-center justify-center bg-stone-900/55 p-4 overflow-y-auto"
+      className="print-modal-reset fixed inset-0 z-50 flex items-start justify-center bg-stone-900/55 p-4 overflow-y-auto"
       role="dialog"
       aria-modal="true"
     >
-      <div className="print-modal-card my-6 w-full max-w-4xl rounded-xl border border-[#E6DEC8] bg-white shadow-xl overflow-hidden">
+      <div className="print-modal-card my-auto w-full max-w-4xl rounded-xl border border-[#E6DEC8] bg-white shadow-xl overflow-hidden">
         {/* Top Control Bar (hidden on print) */}
         <div className="no-print silk-khit-trim" aria-hidden="true" />
         <div className="no-print flex flex-wrap items-center justify-between gap-3 border-b border-[#E6DEC8] px-5 py-3.5">
@@ -258,19 +256,6 @@ export const MemberIdCardModal: React.FC<MemberIdCardModalProps> = ({
           )}
 
           <div className="flex items-center gap-2">
-            <span className="text-stone-600">ประเภทบัตร:</span>
-            <select
-              value={cardTypeLabel}
-              onChange={(e) => setCardTypeLabel(e.target.value)}
-              className="rounded-md border border-[#D9CEB8] bg-white px-2 py-1 text-xs text-stone-900"
-            >
-              <option value="สมาชิกสามัญ">สมาชิกสามัญ</option>
-              <option value="คณะกรรมการกลุ่ม">คณะกรรมการกลุ่ม</option>
-              <option value="กลุ่มทอผ้าเครือข่าย">กลุ่มทอผ้าเครือข่าย</option>
-            </select>
-          </div>
-
-          <div className="flex items-center gap-2">
             <span className="text-stone-600">อายุบัตร:</span>
             <select
               value={expiryLabel}
@@ -291,11 +276,11 @@ export const MemberIdCardModal: React.FC<MemberIdCardModalProps> = ({
             >
               {showFullNid ? (
                 <>
-                  <EyeOff className="h-3.5 w-3.5" /> ซ่อนเลขบัตร ปชช.
+                  <EyeOff className="h-3.5 w-3.5" /> ซ่อนเลขบัตรประจำตัวประชาชน
                 </>
               ) : (
                 <>
-                  <Eye className="h-3.5 w-3.5" /> แสดงเลขบัตร ปชช. เต็ม
+                  <Eye className="h-3.5 w-3.5" /> แสดงเลขบัตรประจำตัวประชาชนเต็ม
                 </>
               )}
             </button>
@@ -393,11 +378,11 @@ export const MemberIdCardModal: React.FC<MemberIdCardModalProps> = ({
                             {bp.bankName}
                           </p>
                           <p className="truncate text-[9px] text-[#F4D58D]">
-                            บัตรประจำตัวสมาชิก · {cardTypeLabel}
+                            บัตรประจำตัวสมาชิก
                           </p>
                         </div>
                       </div>
-                      <span className="font-mono text-[10px] font-semibold text-[#F4D58D] shrink-0 tabular-nums">
+                      <span className="shrink-0 rounded-md border border-[#F4D58D]/55 bg-[#132540]/65 px-2 py-0.5 font-mono text-sm font-bold tracking-wider text-[#F4D58D] shadow-xs tabular-nums">
                         {member.memberCode}
                       </span>
                     </div>
@@ -431,12 +416,12 @@ export const MemberIdCardModal: React.FC<MemberIdCardModalProps> = ({
                       <p className="truncate text-[9.5px] font-semibold text-[#88294B]">
                         บทบาท: {member.role}
                       </p>
-                      <p className="truncate font-mono text-[9px] text-stone-600 tabular-nums">
-                        ปชช: {displayNid}
+                      <p className="text-[8.5px] leading-snug text-stone-600 break-words">
+                        เลขบัตรประจำตัวประชาชน:{' '}
+                        <span className="font-mono tabular-nums">{displayNid}</span>
                       </p>
-                      <p className="truncate text-[9px] text-stone-600">
-                        ที่อยู่: {member.village} {member.subDistrict}{' '}
-                        {member.district}
+                      <p className="text-[8.5px] leading-snug text-stone-600 break-words">
+                        ที่อยู่: {formatMemberFullAddress(member) || '-'}
                       </p>
                       <p className="truncate text-[9px] text-stone-600">
                         โทร: <span className="font-mono">{member.phone}</span>
@@ -448,9 +433,6 @@ export const MemberIdCardModal: React.FC<MemberIdCardModalProps> = ({
                   <div className="border-t border-[#E6DEC8] bg-[#FCF9F2] px-3.5 py-1.5 flex items-center justify-between text-[8.5px] text-stone-600">
                     <span className="truncate font-medium text-[#1B365D]">
                       {member.communityGroup}
-                    </span>
-                    <span className="shrink-0 font-mono tabular-nums">
-                      ออกบัตร {issueDateStr}
                     </span>
                   </div>
                 </div>
@@ -478,19 +460,19 @@ export const MemberIdCardModal: React.FC<MemberIdCardModalProps> = ({
                   {/* Top Woven Khit Trim */}
                   <div>
                     <div className="silk-khit-trim" aria-hidden="true" />
-                    <div className="border-b border-[#E6DEC8] bg-[#FCF9F2] px-3.5 py-1.5 flex items-center justify-between">
+                    <div className="border-b border-[#E6DEC8] bg-[#FCF9F2] px-3.5 py-1.5 flex items-center justify-between gap-2">
                       <span className="font-display text-[10px] font-semibold text-[#1B365D]">
                         ข้อกำหนดและสิทธิประโยชน์สมาชิก
                       </span>
-                      <span className="font-mono text-[9px] text-[#88294B] tabular-nums">
+                      <span className="font-mono text-xs font-bold tracking-wide text-[#88294B] tabular-nums shrink-0">
                         {member.memberCode}
                       </span>
                     </div>
                   </div>
 
                   {/* Back Content: Rules + Verification QR Matrix */}
-                  <div className="silk-weave-surface flex-1 px-3.5 py-2 flex items-center gap-3">
-                    <div className="flex-1 space-y-1 text-[8.5px] leading-relaxed text-stone-700">
+                  <div className="silk-weave-surface flex-1 px-3.5 py-1.5 flex items-center gap-3">
+                    <div className="flex-1 space-y-0.5 text-[8.5px] leading-snug text-stone-700">
                       <p>
                         1. ใช้แสดงตนเพื่อฝาก ขาย ยืมเส้นไหม และปรับปรุงสมุดบัญชีที่{' '}
                         {bp.bankName}
@@ -511,33 +493,30 @@ export const MemberIdCardModal: React.FC<MemberIdCardModalProps> = ({
                       <div className="rounded border border-[#D4B98C] bg-white p-1">
                         <QRCodeSVG
                           value={memberSearchUrl}
-                          size={56}
+                          size={58}
                           level="M"
                           fgColor="#1B365D"
                           bgColor="#ffffff"
                           title={`สแกนเปิดข้อมูลสมาชิก ${member.memberCode}`}
                         />
                       </div>
-                      <span className="mt-0.5 font-mono text-[7.5px] text-stone-600">
-                        สแกนค้นหา {member.memberCode}
-                      </span>
                     </div>
                   </div>
 
                   {/* Card Back Footer: Signature & Contact */}
-                  <div className="border-t border-[#E6DEC8] bg-[#FCF9F2] px-3.5 py-1.5 flex items-end justify-between gap-2 text-[8px] text-stone-600">
-                    <div className="min-w-0">
-                      <p className="truncate font-medium text-[#1B365D]">
+                  <div className="border-t border-[#E6DEC8] bg-[#FCF9F2] px-3.5 py-1.5 flex items-end justify-between gap-2 text-[7.5px] leading-tight text-stone-600">
+                    <div className="min-w-0 flex-1">
+                      <p className="font-medium text-[#1B365D] break-words">
                         ที่ทำการ: {fullAddress}
                       </p>
-                      <p className="truncate text-stone-500">
-                        {bp.phone ? `โทร ${bp.phone} · ` : ''}
-                        ก่อตั้ง {formatThaiDate(bp.establishedDate)} · สมาชิกตั้งแต่{' '}
-                        {formatThaiDate(member.joinedDate)}
-                      </p>
+                      {bp.phone && (
+                        <p className="mt-0.5 text-stone-500">
+                          โทร {bp.phone}
+                        </p>
+                      )}
                     </div>
                     <div className="text-center shrink-0">
-                      <div className="w-24 border-b border-dotted border-stone-400 h-3 mx-auto" />
+                      <div className="w-24 border-b border-dotted border-stone-400 h-2.5 mx-auto" />
                       <p className="mt-0.5 text-stone-600">
                         {bp.chairpersonName
                           ? `${bp.chairpersonName}`

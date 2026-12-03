@@ -524,6 +524,21 @@ export const BankSettingsView: React.FC<BankSettingsViewProps> = ({
 
                 <div>
                   <label className="block text-xs font-medium text-stone-700">
+                    รหัสไปรษณีย์
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={10}
+                    value={draft.postalCode || ''}
+                    onChange={(e) => handleFieldChange('postalCode', e.target.value)}
+                    placeholder="เช่น 41000"
+                    className="mt-1 min-h-[42px] w-full rounded-xl border border-[#D9CEB8] px-3.5 font-mono text-sm text-stone-900 focus:border-[#1B365D] focus:outline-none"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-medium text-stone-700">
                     เบอร์โทรศัพท์ติดต่อธนาคาร
                   </label>
                   <input
