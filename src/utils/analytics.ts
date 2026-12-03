@@ -1,4 +1,5 @@
 import {
+  ShowcasePeriodMode,
   SilkBankData,
   SilkProduct,
   StorageLot,
@@ -534,4 +535,208 @@ export function buildMemberSearchUrl(memberCode: string): string {
   });
   return `${base}/?${params.toString()}`;
 }
+
+export interface PeriodAnalyticsPoint {
+  key: string;
+  label: string;
+  salesBaht: number;
+  incomeBaht: number;
+  expenseBaht: number;
+  netBaht: number;
+  inboundKg: number;
+  outboundKg: number;
+  newMembersCount: number;
+  cumulativeMembersCount: number;
+}
+
+export interface PeriodAnalyticsSummary {
+  mode: ShowcasePeriodMode;
+  modeLabel: string;
+  points: PeriodAnalyticsPoint[];
+  totalSalesBaht: number;
+  totalIncomeBaht: number;
+  totalExpenseBaht: number;
+  totalInboundKg: number;
+  totalOutboundKg: number;
+  totalMembers: number;
+  activeMembers: number;
+  memberRoleCounts: Array<{ role: string; count: number; colorHex: string }>;
+}
+
+function getBucketKey(isoDate: string, mode: ShowcasePeriodMode): string | null {
+  const clean = (isoDate || '').trim().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(clean)) return null;
+  if (mode === 'DAILY') return clean;
+  if (mode === 'MONTHLY') return clean.slice(0, 7);
+  return clean.slice(0, 4);
+}
+
+function formatBucketLabel(key: string, mode: ShowcasePeriodMode): string {
+  if (mode === 'DAILY') {
+    const [y, m, d] = key.split('-').map(Number);
+    const dt = new Date(y, (m || 1) - 1, d || 1);
+    if (Number.isNaN(dt.getTime())) return key;
+    return dt.toLocaleDateString('th-TH', { day: 'numeric', month: 'short' });
+  }
+  if (mode === 'MONTHLY') {
+    return formatMonthKeyThaiLabel(key);
+  }
+  const adYear = Number(key);
+  if (!Number.isFinite(adYear)) return key;
+  return `พ.ศ. ${adYear + 543}`;
+}
+
+export function computePeriodAnalytics(
+  data: SilkBankData,
+  mode: ShowcasePeriodMode
+): PeriodAnalyticsSummary {
+  const bucketMap = new Map<string, PeriodAnalyticsPoint>();
+
+  const ensureBucket = (key: string): PeriodAnalyticsPoint => {
+    let existing = bucketMap.get(key);
+    if (!existing) {
+      existing = {
+        key,
+        label: formatBucketLabel(key, mode),
+        salesBaht: 0,
+        incomeBaht: 0,
+        expenseBaht: 0,
+        netBaht: 0,
+        inboundKg: 0,
+        outboundKg: 0,
+        newMembersCount: 0,
+        cumulativeMembersCount: 0,
+      };
+      bucketMap.set(key, existing);
+    }
+    return existing;
+  };
+
+  let totalSalesBaht = 0;
+  let totalIncomeBaht = 0;
+  let totalExpenseBaht = 0;
+  let totalInboundKg = 0;
+  let totalOutboundKg = 0;
+
+  data.transactions.forEach((tx) => {
+    if (tx.isVoided) return;
+    const txBucket = getBucketKey(tx.date, mode);
+    if (!txBucket) return;
+
+    const value = Number.isFinite(tx.totalValue) ? Math.max(0, tx.totalValue) : 0;
+    const repaid = Number.isFinite(tx.repaidAmount) ? Math.max(0, tx.repaidAmount) : 0;
+    const weight = Number.isFinite(tx.weightKg) ? Math.max(0, tx.weightKg) : 0;
+
+    const txPoint = ensureBucket(txBucket);
+    if (tx.type === 'INBOUND') {
+      txPoint.inboundKg += weight;
+      totalInboundKg += weight;
+      if (tx.subType === 'ขายขาดให้ธนาคาร') {
+        txPoint.expenseBaht += value;
+        totalExpenseBaht += value;
+      }
+      return;
+    }
+
+    // OUTBOUND
+    txPoint.outboundKg += weight;
+    totalOutboundKg += weight;
+
+    if (tx.subType === 'ซื้อเงินสด') {
+      const cashAmount = Math.max(value, repaid);
+      const targetBucket =
+        (tx.repaidDate && getBucketKey(tx.repaidDate, mode)) || txBucket;
+      const point = ensureBucket(targetBucket);
+      point.salesBaht += cashAmount;
+      point.incomeBaht += cashAmount;
+      totalSalesBaht += cashAmount;
+      totalIncomeBaht += cashAmount;
+    } else if (tx.subType.startsWith('ยืมวัตถุดิบ')) {
+      if (repaid > 0) {
+        const repayBucket =
+          (tx.repaidDate && getBucketKey(tx.repaidDate, mode)) || txBucket;
+        const repayPoint = ensureBucket(repayBucket);
+        repayPoint.incomeBaht += repaid;
+        totalIncomeBaht += repaid;
+      }
+    }
+  });
+
+  // Track member joins per bucket
+  const memberJoinBucketMap = new Map<string, number>();
+  let unbucketedMembers = 0;
+  data.members.forEach((m) => {
+    const b = getBucketKey(m.joinedDate, mode);
+    if (b) {
+      ensureBucket(b);
+      memberJoinBucketMap.set(b, (memberJoinBucketMap.get(b) || 0) + 1);
+    } else {
+      unbucketedMembers += 1;
+    }
+  });
+
+  // Ensure current bucket exists even when dataset is empty
+  if (bucketMap.size === 0) {
+    const todayKey = getBucketKey(new Date().toISOString().slice(0, 10), mode);
+    if (todayKey) ensureBucket(todayKey);
+  }
+
+  const sortedAll = Array.from(bucketMap.values()).sort((a, b) =>
+    a.key.localeCompare(b.key)
+  );
+
+  let runningMembers = unbucketedMembers;
+  sortedAll.forEach((point) => {
+    const joinedHere = memberJoinBucketMap.get(point.key) || 0;
+    runningMembers += joinedHere;
+    point.newMembersCount = joinedHere;
+    point.cumulativeMembersCount = runningMembers;
+    point.salesBaht = Math.round(point.salesBaht);
+    point.incomeBaht = Math.round(point.incomeBaht);
+    point.expenseBaht = Math.round(point.expenseBaht);
+    point.netBaht = Math.round(point.incomeBaht - point.expenseBaht);
+    point.inboundKg = Number(point.inboundKg.toFixed(1));
+    point.outboundKg = Number(point.outboundKg.toFixed(1));
+  });
+
+  const maxPoints = mode === 'DAILY' ? 14 : mode === 'MONTHLY' ? 12 : 8;
+  const points = sortedAll.slice(-maxPoints);
+
+  const roleMap = new Map<string, number>();
+  data.members.forEach((m) => {
+    const roleName = m.role || 'สมาชิกทั่วไป';
+    roleMap.set(roleName, (roleMap.get(roleName) || 0) + 1);
+  });
+
+  const roleColor = (role: string): string => {
+    if (role.includes('ผู้ผลิต')) return '#1B365D';
+    if (role.includes('ผู้ทอ')) return '#88294B';
+    if (role.includes('ทั้งสอง')) return '#D49B27';
+    return '#15803D';
+  };
+
+  const memberRoleCounts = Array.from(roleMap.entries()).map(([role, count]) => ({
+    role,
+    count,
+    colorHex: roleColor(role),
+  }));
+
+  const modeLabel =
+    mode === 'DAILY' ? 'รายวัน' : mode === 'MONTHLY' ? 'รายเดือน' : 'รายปี';
+
+  return {
+    mode,
+    modeLabel,
+    points,
+    totalSalesBaht: Math.round(totalSalesBaht),
+    totalIncomeBaht: Math.round(totalIncomeBaht),
+    totalExpenseBaht: Math.round(totalExpenseBaht),
+    totalInboundKg: Number(totalInboundKg.toFixed(1)),
+    totalOutboundKg: Number(totalOutboundKg.toFixed(1)),
+    totalMembers: data.members.length,
+    activeMembers: data.members.filter((m) => m.status === 'ใช้งาน').length,
+    memberRoleCounts,
+  };
+}
+
 

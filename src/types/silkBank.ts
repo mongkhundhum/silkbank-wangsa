@@ -210,3 +210,36 @@ export interface ManagedAccount {
   createdAt: string;
 }
 
+export type ShowcasePeriodMode = 'DAILY' | 'MONTHLY' | 'YEARLY';
+
+export type ShowcaseMusicMode = 'BUILTIN_SILK' | 'CUSTOM_AUDIO' | 'MUTED';
+
+export interface ShowcasePhotoItem {
+  id: string;
+  title: string;
+  caption: string;
+  imageUrl: string;
+}
+
+export interface ShowcaseVideoConfig {
+  title: string;
+  caption: string;
+  url: string;
+}
+
+export interface ShowcaseConfig {
+  headline: string;
+  subheadline: string;
+  slideIntervalSec: number;
+  autoCyclePeriod: boolean;
+  defaultPeriodMode: ShowcasePeriodMode;
+  musicMode: ShowcaseMusicMode;
+  customAudioUrl?: string;
+  musicVolume: number;
+  photos: ShowcasePhotoItem[];
+  video?: ShowcaseVideoConfig;
+  showQrCode: boolean;
+  updatedAt?: string;
+}
+
+

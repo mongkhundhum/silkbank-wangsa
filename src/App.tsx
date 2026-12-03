@@ -11,6 +11,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  MonitorPlay,
   Package,
   Plus,
   RefreshCw,
@@ -33,6 +34,7 @@ import {
   GoogleSheetsConnection,
   Member,
   RepaymentMethod,
+  ShowcaseConfig,
   SilkBankData,
   SilkProduct,
   SilkTransaction,
@@ -96,6 +98,12 @@ import { ValuationPriceModal } from './components/ValuationPriceModal';
 import { BankSettingsView } from './components/BankSettingsView';
 import { SilkWeaveLoader } from './components/SilkWeaveLoader';
 import { ChangePasswordModal } from './components/ChangePasswordModal';
+import { BoothShowcaseView } from './components/BoothShowcaseView';
+import {
+  DEFAULT_SHOWCASE_CONFIG,
+  fetchShowcaseConfig,
+  saveShowcaseConfig,
+} from './services/showcaseService';
 
 type ActiveTab =
   | 'dashboard'
@@ -104,6 +112,7 @@ type ActiveTab =
   | 'members'
   | 'reports'
   | 'export_reports'
+  | 'showcase'
   | 'bank_settings';
 
 interface PendingConfirmation {
@@ -189,6 +198,7 @@ export default function App() {
       'members',
       'reports',
       'export_reports',
+      'showcase',
       'bank_settings',
     ];
     let resolvedTab: ActiveTab = 'dashboard';
@@ -208,6 +218,9 @@ export default function App() {
   const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
   const [pendingSyncItem, setPendingSyncItem] = useState<PendingSyncItem | null>(() =>
     loadPendingGasSync()
+  );
+  const [showcaseConfig, setShowcaseConfig] = useState<ShowcaseConfig>(
+    DEFAULT_SHOWCASE_CONFIG
   );
 
   const [data, setData] = useState<SilkBankData>(EMPTY_SILK_BANK_DATA);
@@ -360,15 +373,20 @@ export default function App() {
     setInitialGasLoadError(null);
 
     const initGas = async () => {
-      const [serverEnv, serverPhotos, serverProfile] = await Promise.all([
-        checkServerGasConfig(),
-        fetchServerMemberPhotos(),
-        fetchServerBankProfile(),
-      ]);
+      const [serverEnv, serverPhotos, serverProfile, serverShowcase] =
+        await Promise.all([
+          checkServerGasConfig(),
+          fetchServerMemberPhotos(),
+          fetchServerBankProfile(),
+          fetchShowcaseConfig(),
+        ]);
       if (!active) return;
       serverPhotosRef.current = serverPhotos;
       if (serverProfile) {
         serverBankProfileRef.current = serverProfile;
+      }
+      if (serverShowcase) {
+        setShowcaseConfig(serverShowcase);
       }
       setHasServerGasEnv(serverEnv);
 
@@ -1801,6 +1819,12 @@ export default function App() {
       roles: ['COMMITTEE', 'SERICULTURE_OFFICER'],
     },
     {
+      id: 'showcase',
+      label: 'หน้าจอนำเสนอออกบูธ',
+      icon: MonitorPlay,
+      roles: ['COMMITTEE', 'SERICULTURE_OFFICER', 'MEMBER'],
+    },
+    {
       id: 'bank_settings',
       label: 'ตั้งค่าข้อมูลธนาคาร',
       icon: Landmark,
@@ -2513,6 +2537,22 @@ export default function App() {
 
               {activeTab === 'export_reports' && userRole !== 'MEMBER' && (
                 <ExportReportsView data={data} />
+              )}
+
+              {activeTab === 'showcase' && (
+                <BoothShowcaseView
+                  data={data}
+                  userRole={userRole}
+                  showcaseConfig={showcaseConfig}
+                  onUpdateShowcaseConfig={async (nextCfg) => {
+                    const res = await saveShowcaseConfig(nextCfg);
+                    setShowcaseConfig(res.showcaseConfig);
+                    if (res.ok) {
+                      showNotice('success', 'บันทึกการตั้งค่าหน้าจอนำเสนอออกบูธเรียบร้อยแล้ว');
+                    }
+                    return { ok: res.ok, error: res.error };
+                  }}
+                />
               )}
 
               {activeTab === 'bank_settings' && userRole === 'COMMITTEE' && (

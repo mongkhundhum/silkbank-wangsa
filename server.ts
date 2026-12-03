@@ -100,6 +100,7 @@ const AUTH_USERS_FILE = path.join(AUTH_DATA_DIR, 'auth-users.json');
 const GAS_CONFIG_FILE = path.join(AUTH_DATA_DIR, 'gas-config.json');
 const MEMBER_PHOTOS_FILE = path.join(AUTH_DATA_DIR, 'member-photos.json');
 const BANK_PROFILE_FILE = path.join(AUTH_DATA_DIR, 'bank-profile.json');
+const SHOWCASE_CONFIG_FILE = path.join(AUTH_DATA_DIR, 'showcase-config.json');
 
 interface ServerBankProfile {
   bankName: string;
@@ -244,6 +245,205 @@ function saveMemberPhotos(photos: Record<string, string>): void {
     mode: 0o600,
   });
   fs.renameSync(tmpFile, MEMBER_PHOTOS_FILE);
+}
+
+interface ServerShowcasePhotoItem {
+  id: string;
+  title: string;
+  caption: string;
+  imageUrl: string;
+}
+
+interface ServerShowcaseConfig {
+  headline: string;
+  subheadline: string;
+  slideIntervalSec: number;
+  autoCyclePeriod: boolean;
+  defaultPeriodMode: 'DAILY' | 'MONTHLY' | 'YEARLY';
+  musicMode: 'BUILTIN_SILK' | 'CUSTOM_AUDIO' | 'MUTED';
+  customAudioUrl?: string;
+  musicVolume: number;
+  photos: ServerShowcasePhotoItem[];
+  video?: {
+    title: string;
+    caption: string;
+    url: string;
+  };
+  showQrCode: boolean;
+  updatedAt?: string;
+}
+
+const DEFAULT_SHOWCASE_CONFIG: ServerShowcaseConfig = {
+  headline: 'สืบสานภูมิปัญญาเส้นไหมพื้นบ้าน สู่อัตลักษณ์ลายผ้าขิดหนองบัวลำภู',
+  subheadline:
+    'คลังเส้นไหมชุมชนมาตรฐานตรานกยูงพระราชทาน เชื่อมโยงผู้เลี้ยงไหมและช่างทอผ้าอย่างยั่งยืน',
+  slideIntervalSec: 12,
+  autoCyclePeriod: true,
+  defaultPeriodMode: 'MONTHLY',
+  musicMode: 'BUILTIN_SILK',
+  customAudioUrl: '',
+  musicVolume: 0.35,
+  photos: [
+    {
+      id: 'photo-reeling',
+      title: 'สาวเส้นไหมทองพื้นบ้านด้วยมือ',
+      caption: 'คัดสรรเส้นไหมน้อยคุณภาพสูงจากรังไหมเกษตรกรสมาชิก',
+      imageUrl: '/src/assets/images/booth_silk_reeling_1796274008889.jpg',
+    },
+    {
+      id: 'photo-weaving',
+      title: 'ทอผ้าขิดลายอัตลักษณ์หนองบัวลำภู',
+      caption: 'ประณีตทุกเส้นด้ายด้วยกี่ทอพื้นบ้าน สีคราม-ชมพูบัวลุ่มภู',
+      imageUrl: '/src/assets/images/booth_khit_weaving_1796274009332.jpg',
+    },
+    {
+      id: 'photo-dyeing',
+      title: 'ย้อมสีธรรมชาติจากครามและแก่นไม้',
+      caption: 'ภูมิปัญญาสีธรรมชาติที่เป็นมิตรต่อสิ่งแวดล้อมและได้มาตรฐาน GI',
+      imageUrl: '/src/assets/images/booth_natural_dyeing_1796274008712.jpg',
+    },
+    {
+      id: 'photo-khit-banner',
+      title: 'ลวดลายผ้าขิดสลับหมี่ขอลุ่มภู',
+      caption: 'มรดกทางวัฒนธรรมท้องถิ่นจังหวัดหนองบัวลำภู',
+      imageUrl: '/src/assets/images/nongbualamphu_khit_banner_1796270806290.jpg',
+    },
+  ],
+  video: {
+    title: 'วิดีทัศน์แนะนำธนาคารไหมและวิถีการทอผ้าชุมชน',
+    caption: 'กรรมการกลุ่มสามารถเพิ่มลิงก์ YouTube, Google Drive หรือไฟล์ MP4 เพื่อแสดงบนเวทีบูธ',
+    url: '',
+  },
+  showQrCode: true,
+};
+
+function sanitizeShowcaseImageUrl(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (/^\/src\/assets\/images\/[A-Za-z0-9_.-]+\.(jpg|jpeg|png|webp)$/i.test(trimmed)) {
+    return trimmed;
+  }
+  return isValidMemberPhotoUrl(trimmed);
+}
+
+function sanitizeShowcaseHttpsUrl(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > 2048) return undefined;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:') {
+      return parsed.toString();
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
+function sanitizeShowcaseConfig(raw: unknown): ServerShowcaseConfig {
+  const input = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const validPeriodModes = new Set(['DAILY', 'MONTHLY', 'YEARLY']);
+  const validMusicModes = new Set(['BUILTIN_SILK', 'CUSTOM_AUDIO', 'MUTED']);
+
+  const rawInterval = Number(input.slideIntervalSec);
+  const slideIntervalSec = Number.isFinite(rawInterval)
+    ? Math.min(60, Math.max(5, Math.round(rawInterval)))
+    : DEFAULT_SHOWCASE_CONFIG.slideIntervalSec;
+
+  const rawVol = Number(input.musicVolume);
+  const musicVolume = Number.isFinite(rawVol)
+    ? Math.min(1, Math.max(0, Number(rawVol.toFixed(2))))
+    : DEFAULT_SHOWCASE_CONFIG.musicVolume;
+
+  const photos: ServerShowcasePhotoItem[] = [];
+  if (Array.isArray(input.photos)) {
+    for (const item of input.photos.slice(0, 15)) {
+      if (!item || typeof item !== 'object') continue;
+      const obj = item as Record<string, unknown>;
+      const imageUrl = sanitizeShowcaseImageUrl(obj.imageUrl);
+      if (!imageUrl) continue;
+      const id = cleanProfileText(obj.id, `photo-${photos.length + 1}`, 64);
+      const title = cleanProfileText(obj.title, 'ภาพกิจกรรมกลุ่มทอผ้า', 120);
+      const caption = cleanProfileText(obj.caption, '', 220, true);
+      photos.push({ id, title, caption, imageUrl });
+    }
+  }
+
+  const rawVideo =
+    input.video && typeof input.video === 'object'
+      ? (input.video as Record<string, unknown>)
+      : null;
+
+  const safeVideoUrl = rawVideo ? sanitizeShowcaseHttpsUrl(rawVideo.url) || '' : '';
+
+  return {
+    headline: cleanProfileText(input.headline, DEFAULT_SHOWCASE_CONFIG.headline, 180),
+    subheadline: cleanProfileText(
+      input.subheadline,
+      DEFAULT_SHOWCASE_CONFIG.subheadline,
+      320,
+      true
+    ),
+    slideIntervalSec,
+    autoCyclePeriod:
+      typeof input.autoCyclePeriod === 'boolean'
+        ? input.autoCyclePeriod
+        : DEFAULT_SHOWCASE_CONFIG.autoCyclePeriod,
+    defaultPeriodMode:
+      typeof input.defaultPeriodMode === 'string' &&
+      validPeriodModes.has(input.defaultPeriodMode)
+        ? (input.defaultPeriodMode as 'DAILY' | 'MONTHLY' | 'YEARLY')
+        : DEFAULT_SHOWCASE_CONFIG.defaultPeriodMode,
+    musicMode:
+      typeof input.musicMode === 'string' && validMusicModes.has(input.musicMode)
+        ? (input.musicMode as 'BUILTIN_SILK' | 'CUSTOM_AUDIO' | 'MUTED')
+        : DEFAULT_SHOWCASE_CONFIG.musicMode,
+    customAudioUrl: sanitizeShowcaseHttpsUrl(input.customAudioUrl) || '',
+    musicVolume,
+    photos: photos.length > 0 ? photos : DEFAULT_SHOWCASE_CONFIG.photos,
+    video: {
+      title: cleanProfileText(
+        rawVideo?.title,
+        DEFAULT_SHOWCASE_CONFIG.video?.title || 'วิดีทัศน์แนะนำชุมชน',
+        140
+      ),
+      caption: cleanProfileText(
+        rawVideo?.caption,
+        DEFAULT_SHOWCASE_CONFIG.video?.caption || '',
+        240,
+        true
+      ),
+      url: safeVideoUrl,
+    },
+    showQrCode:
+      typeof input.showQrCode === 'boolean'
+        ? input.showQrCode
+        : DEFAULT_SHOWCASE_CONFIG.showQrCode,
+    updatedAt:
+      typeof input.updatedAt === 'string' ? input.updatedAt : undefined,
+  };
+}
+
+function loadShowcaseConfig(): ServerShowcaseConfig {
+  try {
+    if (!fs.existsSync(SHOWCASE_CONFIG_FILE)) return DEFAULT_SHOWCASE_CONFIG;
+    const raw = fs.readFileSync(SHOWCASE_CONFIG_FILE, 'utf-8');
+    return sanitizeShowcaseConfig(JSON.parse(raw));
+  } catch {
+    return DEFAULT_SHOWCASE_CONFIG;
+  }
+}
+
+function saveShowcaseConfig(config: ServerShowcaseConfig): void {
+  ensureAuthDataDir();
+  const tmpFile = `${SHOWCASE_CONFIG_FILE}.${process.pid}.tmp`;
+  fs.writeFileSync(tmpFile, JSON.stringify(config, null, 2), {
+    encoding: 'utf-8',
+    mode: 0o600,
+  });
+  fs.renameSync(tmpFile, SHOWCASE_CONFIG_FILE);
 }
 
 function cleanProfileText(
@@ -1688,6 +1888,27 @@ async function startServer() {
       bankProfile: profile,
       sheetSynced,
       sheetSyncError,
+    });
+  });
+
+  // --- Booth Showcase Config Endpoints (Authenticated) ---
+
+  app.get('/api/showcase-config', requireAuth(), (_req, res) => {
+    res.json({
+      ok: true,
+      showcaseConfig: loadShowcaseConfig(),
+    });
+  });
+
+  app.put('/api/showcase-config', requireAuth(['COMMITTEE']), (req: AuthenticatedRequest, res) => {
+    const sanitized = sanitizeShowcaseConfig({
+      ...(req.body && typeof req.body === 'object' ? req.body : {}),
+      updatedAt: new Date().toISOString(),
+    });
+    saveShowcaseConfig(sanitized);
+    return res.json({
+      ok: true,
+      showcaseConfig: sanitized,
     });
   });
 
