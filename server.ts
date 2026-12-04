@@ -159,6 +159,13 @@ const loginRateMap = new Map<string, { count: number; resetAt: number }>();
 
 function checkRateLimit(key: string, maxAttempts = 20, windowMs = 5 * 60 * 1000): boolean {
   const now = Date.now();
+  if (loginRateMap.size > 2000) {
+    for (const [k, v] of loginRateMap.entries()) {
+      if (v.resetAt <= now) {
+        loginRateMap.delete(k);
+      }
+    }
+  }
   const entry = loginRateMap.get(key);
   if (!entry || entry.resetAt <= now) {
     loginRateMap.set(key, { count: 1, resetAt: now + windowMs });
@@ -1014,8 +1021,18 @@ function resolveGasUrl(requestedUrl?: unknown): string | null {
 
 async function startServer() {
   const app = express();
+  app.disable('x-powered-by');
   app.set('trust proxy', 1);
   const httpServer = http.createServer(app);
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader(
+      'Permissions-Policy',
+      'camera=(self), microphone=(), geolocation=()'
+    );
+    next();
+  });
   app.use(express.json({ limit: '5mb' }));
 
   app.get('/api/health', (_req, res) => {
@@ -1069,9 +1086,12 @@ async function startServer() {
       });
     }
 
+    const existingServerGas = getConfiguredGasUrl();
     const requestedGas =
-      typeof req.body?.gasUrl === 'string' ? req.body.gasUrl.trim() : '';
-    const targetUrl = resolveGasUrl(requestedGas || undefined);
+      !existingServerGas && typeof req.body?.gasUrl === 'string'
+        ? req.body.gasUrl.trim()
+        : '';
+    const targetUrl = existingServerGas || resolveGasUrl(requestedGas || undefined);
     if (!targetUrl) {
       return res.status(400).json({
         ok: false,
@@ -1106,7 +1126,7 @@ async function startServer() {
         });
       }
 
-      if (requestedGas) {
+      if (!existingServerGas && requestedGas) {
         saveServerGasUrl(targetUrl);
       }
       hasHydratedFromGasOnBoot = true;
@@ -1182,7 +1202,7 @@ async function startServer() {
       });
     }
 
-    if (requestedGas && GAS_URL_REGEX.test(requestedGas)) {
+    if (!getConfiguredGasUrl() && requestedGas && GAS_URL_REGEX.test(requestedGas)) {
       saveServerGasUrl(requestedGas);
     }
 
@@ -1832,7 +1852,10 @@ async function startServer() {
 
   // --- Member Photo Persistence Endpoints (Authenticated) ---
 
-  app.get('/api/members/photos', requireAuth(), (_req, res) => {
+  app.get('/api/members/photos', requireAuth(), (req: AuthenticatedRequest, res) => {
+    if (req.authUser?.role === 'MEMBER') {
+      return res.json({ ok: true, photos: {} });
+    }
     res.json({ ok: true, photos: loadMemberPhotos() });
   });
 
@@ -2047,6 +2070,67 @@ async function startServer() {
         }
         if (isCommittee && (addedFromLocal > 0 || (localUsers.length > 0 && remoteUsers.length === 0))) {
           await syncUsersToGasUrl(targetUrl, merged);
+        }
+
+        // Redact other members' PII and private financial details when caller is MEMBER
+        if (req.authUser?.role === 'MEMBER') {
+          const boundCode = (req.authUser.memberCode || '').trim().toUpperCase();
+          let ownMemberId: string | null = null;
+          if (Array.isArray(json.data.Members)) {
+            const rawMembers = json.data.Members as unknown[][];
+            const redactedMembers: unknown[][] = [];
+            for (const row of rawMembers) {
+              if (!Array.isArray(row)) continue;
+              const rowId = String(row[0] ?? '').trim();
+              const rowCode = String(row[1] ?? '').trim().toUpperCase();
+              const isOwn = Boolean(boundCode && rowCode === boundCode);
+              if (isOwn) {
+                ownMemberId = rowId || rowCode;
+                const ownRow = [...row];
+                if (!ownRow[12] && ownMemberId) {
+                  const savedPhotos = loadMemberPhotos();
+                  if (savedPhotos[ownMemberId]) {
+                    ownRow[12] = savedPhotos[ownMemberId];
+                  }
+                }
+                redactedMembers.push(ownRow);
+              } else {
+                const masked = [...row];
+                masked[3] = ''; // nationalId
+                masked[4] = ''; // phone
+                masked[5] = ''; // village
+                masked[6] = ''; // subDistrict
+                masked[7] = ''; // district
+                masked[12] = ''; // photoUrl
+                if (masked.length > 13) masked[13] = ''; // province
+                if (masked.length > 14) masked[14] = ''; // postalCode
+                redactedMembers.push(masked);
+              }
+            }
+            json.data.Members = redactedMembers;
+          }
+
+          if (Array.isArray(json.data.Transactions)) {
+            const rawTxs = json.data.Transactions as unknown[][];
+            json.data.Transactions = rawTxs.map((row) => {
+              if (!Array.isArray(row)) return row;
+              const txMemberId = String(row[5] ?? '').trim();
+              const isOwnTx = Boolean(
+                (ownMemberId && txMemberId === ownMemberId) ||
+                  (boundCode && txMemberId.toUpperCase() === boundCode)
+              );
+              if (isOwnTx) return row;
+              const maskedTx = [...row];
+              maskedTx[1] = 'REDACTED'; // receiptNo
+              maskedTx[5] = 'member-redacted'; // memberId
+              maskedTx[17] = ''; // recordedBy
+              maskedTx[18] = ''; // notes
+              maskedTx[20] = ''; // repaidFabricDetail
+              maskedTx[23] = ''; // voidedBy
+              maskedTx[24] = ''; // voidReason
+              return maskedTx;
+            });
+          }
         }
       }
       json.hasUsersTab = hasUsersTab;

@@ -12,6 +12,18 @@ import {
   formatThaiDate,
 } from './analytics';
 
+function sanitizeExcelCell(val: unknown): string | number | boolean {
+  if (val === null || val === undefined) return '';
+  if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
+  if (typeof val === 'boolean') return val;
+  const s = String(val);
+  return /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+}
+
+function sanitizeExcelRows(rows: unknown[][]): (string | number | boolean)[][] {
+  return rows.map((row) => row.map(sanitizeExcelCell));
+}
+
 export function exportSericultureExcelReport(data: SilkBankData) {
   const wb = XLSX.utils.book_new();
   const metrics = computeExecutiveMetrics(data);
@@ -42,7 +54,7 @@ export function exportSericultureExcelReport(data: SilkBankData) {
     ['อัตราการชำระคืนสะสม', Number(metrics.repaymentRatePercent.toFixed(1)), '%'],
     ['สัดส่วนยอดค้างชำระเกินกำหนด (NPL วัตถุดิบ)', Number(metrics.nplRatioPercent.toFixed(1)), '%'],
   ];
-  const wsSummary = XLSX.utils.aoa_to_sheet(summaryRows);
+  const wsSummary = XLSX.utils.aoa_to_sheet(sanitizeExcelRows(summaryRows));
   XLSX.utils.book_append_sheet(wb, wsSummary, 'สรุปภาพรวมกรมหม่อนไหม');
 
   // Sheet 2: สต็อกคงเหลือแยกตามประเภทและเกรด
@@ -74,7 +86,7 @@ export function exportSericultureExcelReport(data: SilkBankData) {
       Math.round(totalValue),
     ]),
   ];
-  const wsInv = XLSX.utils.aoa_to_sheet(invRows);
+  const wsInv = XLSX.utils.aoa_to_sheet(sanitizeExcelRows(invRows));
   XLSX.utils.book_append_sheet(wb, wsInv, 'ยอดคงเหลือตามเกรด');
 
   // Sheet 3: ตรวจสอบย้อนกลับ (Traceability)
@@ -124,7 +136,7 @@ export function exportSericultureExcelReport(data: SilkBankData) {
       ];
     }),
   ];
-  const wsTrace = XLSX.utils.aoa_to_sheet(traceRows);
+  const wsTrace = XLSX.utils.aoa_to_sheet(sanitizeExcelRows(traceRows));
   XLSX.utils.book_append_sheet(wb, wsTrace, 'Traceability_ย้อนกลับ');
 
   // Sheet 4: รายการธุรกรรมทั้งหมด
@@ -166,7 +178,7 @@ export function exportSericultureExcelReport(data: SilkBankData) {
       ];
     }),
   ];
-  const wsTx = XLSX.utils.aoa_to_sheet(txRows);
+  const wsTx = XLSX.utils.aoa_to_sheet(sanitizeExcelRows(txRows));
   XLSX.utils.book_append_sheet(wb, wsTx, 'ธุรกรรมรายวัน');
 
   const safeFileBase = bp.bankName.replace(/[^\u0E00-\u0E7Fa-zA-Z0-9_-]+/g, '_');
@@ -249,7 +261,7 @@ export function exportMemberPassbookExcel(
     ]),
   ];
 
-  const ws = XLSX.utils.aoa_to_sheet(rows);
+  const ws = XLSX.utils.aoa_to_sheet(sanitizeExcelRows(rows));
   XLSX.utils.book_append_sheet(wb, ws, 'สมุดบัญชีสมาชิก');
   XLSX.writeFile(wb, `สมุดบัญชี_${member.memberCode}_${todayStr}.xlsx`);
 }

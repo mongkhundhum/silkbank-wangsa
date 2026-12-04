@@ -288,14 +288,17 @@ export default function App() {
     useState<PendingConfirmation | null>(null);
   const [isConfirmExecuting, setIsConfirmExecuting] = useState(false);
 
-  const alerts = useMemo(
-    () =>
-      computeSystemAlerts({
-        ...data,
-        transactions: data.transactions.filter((t) => !t.isVoided),
-      }),
-    [data]
-  );
+  const alerts = useMemo(() => {
+    const computed = computeSystemAlerts({
+      ...data,
+      transactions: data.transactions.filter((t) => !t.isVoided),
+    });
+    return userRole === 'MEMBER'
+      ? computed.filter(
+          (a) => a.category !== 'LOAN_OVERDUE' && a.category !== 'LOAN_DUE'
+        )
+      : computed;
+  }, [data, userRole]);
 
   const showNotice = useCallback(
     (

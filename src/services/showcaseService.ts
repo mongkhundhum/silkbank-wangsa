@@ -1,5 +1,6 @@
 import { ShowcaseConfig } from '../types/silkBank';
 import { getRoleAuthHeaders } from './roleAuthService';
+import { sanitizeMemberPhotoUrl } from '../utils/imageHelper';
 import boothReelingImg from '../assets/images/booth_silk_reeling_1796274008889.jpg';
 import boothWeavingImg from '../assets/images/booth_khit_weaving_1796274009332.jpg';
 import boothDyeingImg from '../assets/images/booth_natural_dyeing_1796274008712.jpg';
@@ -63,7 +64,7 @@ export function resolveShowcaseImageSrc(imageUrl: string): string {
   if (BUNDLED_IMAGE_MAP[trimmed]) {
     return BUNDLED_IMAGE_MAP[trimmed];
   }
-  return trimmed;
+  return sanitizeMemberPhotoUrl(trimmed) || '';
 }
 
 export type ParsedVideoSource =
@@ -146,17 +147,41 @@ export function loadLocalShowcaseCache(): ShowcaseConfig {
     if (!raw) return DEFAULT_SHOWCASE_CONFIG;
     const parsed = JSON.parse(raw) as Partial<ShowcaseConfig>;
     if (!parsed || typeof parsed !== 'object') return DEFAULT_SHOWCASE_CONFIG;
+
+    const safePhotos = Array.isArray(parsed.photos)
+      ? parsed.photos.filter((p) => {
+          if (!p || typeof p !== 'object' || typeof p.imageUrl !== 'string') {
+            return false;
+          }
+          const img = p.imageUrl.trim();
+          return Boolean(BUNDLED_IMAGE_MAP[img] || sanitizeMemberPhotoUrl(img));
+        })
+      : [];
+
+    let safeCustomAudioUrl = '';
+    if (typeof parsed.customAudioUrl === 'string' && parsed.customAudioUrl.trim()) {
+      try {
+        const audioParsed = new URL(parsed.customAudioUrl.trim());
+        if (audioParsed.protocol === 'https:') {
+          safeCustomAudioUrl = audioParsed.toString();
+        }
+      } catch {
+        safeCustomAudioUrl = '';
+      }
+    }
+
+    const parsedVideo = parseSafeVideoSource(parsed.video?.url);
+
     return {
       ...DEFAULT_SHOWCASE_CONFIG,
       ...parsed,
+      customAudioUrl: safeCustomAudioUrl,
       photos:
-        Array.isArray(parsed.photos) && parsed.photos.length > 0
-          ? parsed.photos
-          : DEFAULT_SHOWCASE_CONFIG.photos,
+        safePhotos.length > 0 ? safePhotos : DEFAULT_SHOWCASE_CONFIG.photos,
       video: {
         title: parsed.video?.title || DEFAULT_SHOWCASE_CONFIG.video?.title || '',
         caption: parsed.video?.caption || DEFAULT_SHOWCASE_CONFIG.video?.caption || '',
-        url: parsed.video?.url || '',
+        url: parsedVideo.kind !== 'none' ? parsed.video?.url || '' : '',
       },
     };
   } catch {

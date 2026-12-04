@@ -57,9 +57,7 @@ export const MembersPassbookView: React.FC<MembersPassbookViewProps> = ({
   onDeleteMember,
   onUpdateMemberPhoto,
 }) => {
-  const isMemberSelfOnly = Boolean(
-    userRole === 'MEMBER' && boundMemberCode && boundMemberCode.trim()
-  );
+  const isMemberSelfOnly = userRole === 'MEMBER';
   const [searchQuery, setSearchQuery] = useState(initialMemberQuery);
   const [roleFilter, setRoleFilter] = useState<'ALL' | MemberRole>('ALL');
   const [selectedMemberId, setSelectedMemberId] = useState<string>(() => {
@@ -193,11 +191,10 @@ export const MembersPassbookView: React.FC<MembersPassbookViewProps> = ({
   }, [data.members, roleFilter, searchQuery]);
 
   const activeMember = useMemo(() => {
-    if (isMemberSelfOnly && boundMemberCode) {
-      const own = data.members.find(
-        (m) => m.memberCode.toLowerCase() === boundMemberCode.toLowerCase()
-      );
-      if (own) return own;
+    if (isMemberSelfOnly) {
+      const code = (boundMemberCode || '').trim().toLowerCase();
+      if (!code) return undefined;
+      return data.members.find((m) => m.memberCode.toLowerCase() === code);
     }
     return (
       data.members.find((m) => m.id === selectedMemberId) || data.members[0]

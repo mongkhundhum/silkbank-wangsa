@@ -47,6 +47,7 @@ import {
   parseSafeVideoSource,
   resolveShowcaseImageSrc,
 } from '../services/showcaseService';
+import { sanitizeMemberPhotoUrl } from '../utils/imageHelper';
 import {
   SILK_FLOW_EASE,
   SilkFlowRibbon,
@@ -579,9 +580,9 @@ export const BoothShowcaseView: React.FC<BoothShowcaseViewProps> = ({
         <header className="relative z-10 flex flex-wrap items-center justify-between gap-3 border-b border-[#E6DEC8]/80 bg-white/85 px-5 py-3.5 backdrop-blur-sm shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#E6DEC8] bg-[#FAF6EC]">
-              {bp.logoUrl && !failedImages['bank-logo'] ? (
+              {sanitizeMemberPhotoUrl(bp.logoUrl) && !failedImages['bank-logo'] ? (
                 <img
-                  src={bp.logoUrl}
+                  src={sanitizeMemberPhotoUrl(bp.logoUrl) || ''}
                   alt={bp.bankName}
                   referrerPolicy="no-referrer"
                   onError={() =>

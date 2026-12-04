@@ -244,7 +244,10 @@ function sanitizeSheetCell(val: unknown): string | number | boolean {
   if (val === null || val === undefined) return '';
   if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
   if (typeof val === 'boolean') return val;
-  const s = String(val);
+  let s = String(val);
+  if (/^[=+\-@\t\r]/.test(s)) {
+    s = `'${s}`;
+  }
   return s.length > 49500 ? s.slice(0, 49500) : s;
 }
 

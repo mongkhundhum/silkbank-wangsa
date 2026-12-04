@@ -60,7 +60,23 @@ function escapeHtml(value: string): string {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function isSafeStandaloneAssetUrl(url: string): boolean {
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith('/')) return true;
+  if (/^data:image\/(jpeg|jpg|png|webp|svg\+xml);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
+    return true;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
 }
 
 export function downloadPrintableElement(
@@ -74,18 +90,37 @@ export function downloadPrintableElement(
   if (!element) return false;
 
   const clone = element.cloneNode(true) as HTMLElement;
-  clone.querySelectorAll('.no-print').forEach((node) => node.remove());
+  clone.querySelectorAll('.no-print, script, iframe, object, embed').forEach((node) => node.remove());
+
+  clone.querySelectorAll('*').forEach((node) => {
+    for (const attr of Array.from(node.attributes)) {
+      if (attr.name.toLowerCase().startsWith('on')) {
+        node.removeAttribute(attr.name);
+      }
+    }
+  });
+
+  clone.querySelectorAll('a').forEach((anchor) => {
+    const href = anchor.getAttribute('href') || '';
+    if (href && !isSafeStandaloneAssetUrl(href)) {
+      anchor.removeAttribute('href');
+    }
+  });
 
   // Resolve relative image URLs so the standalone HTML resolves assets from the app origin
   const origin = window.location.origin;
   clone.querySelectorAll('img').forEach((img) => {
     const rawSrc = img.getAttribute('src');
-    if (rawSrc && rawSrc.startsWith('/')) {
+    if (!rawSrc) return;
+    if (rawSrc.startsWith('/')) {
       img.setAttribute('src', `${origin}${rawSrc}`);
+    } else if (!isSafeStandaloneAssetUrl(rawSrc)) {
+      img.removeAttribute('src');
     }
   });
 
   const { links, cssText } = collectDocumentStyles();
+  const safeCssText = cssText.replace(/<\/style/gi, '<\\/style');
   const isThermal = options.pageSize === '80mm';
   const pageRule = isThermal
     ? '@page { size: 80mm auto; margin: 4mm; }'
@@ -106,7 +141,7 @@ export function downloadPrintableElement(
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
   ${linkTags}
   <style>
-${cssText}
+${safeCssText}
 ${pageRule}
 html, body, h1, h2, h3, h4, h5, h6, button, input, select, textarea, th, td, code, pre, svg, text, tspan {
   font-family: "Prompt", system-ui, sans-serif;
