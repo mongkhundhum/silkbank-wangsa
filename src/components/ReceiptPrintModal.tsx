@@ -79,7 +79,7 @@ export const ReceiptPrintModal: React.FC<ReceiptPrintModalProps> = ({
         <div className="no-print flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 px-5 py-3.5">
           <div className="flex items-center gap-2">
             <span className="text-sm font-semibold text-stone-900">
-              ตัวอย่างใบเสร็จ / ใบสำคัญรายการ
+              จัดพิมพ์ใบเสร็จ / ใบสำคัญรายการ
             </span>
             <div className="ml-2 inline-flex rounded-lg bg-stone-100 p-1">
               <button

@@ -1258,8 +1258,7 @@ export const BoothShowcaseView: React.FC<BoothShowcaseViewProps> = ({
                       ยังไม่ได้เพิ่มวิดีโอสำหรับแสดงบนบูธ
                     </h3>
                     <p className="mt-1 max-w-md text-xs text-stone-600">
-                      กรรมการกลุ่มสามารถเพิ่มลิงก์ YouTube, Google Drive หรือเลือกไฟล์วิดีโอ .mp4 จากเครื่องได้ทันที
-                      (ระหว่างการเล่นอัตโนมัติ ระบบจะข้ามสไลด์นี้จนกว่าจะตั้งค่าวิดีโอ)
+                      เพิ่มลิงก์ YouTube, Google Drive หรือเลือกไฟล์วิดีทัศน์ .mp4 เพื่อนำเสนอในนิทรรศการ
                     </p>
                     {userRole === 'COMMITTEE' && (
                       <button
@@ -1365,10 +1364,10 @@ export const BoothShowcaseView: React.FC<BoothShowcaseViewProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E6DEC8] bg-white px-4 py-3 shadow-sm">
         <div>
           <h2 className="text-base sm:text-lg font-bold text-[#1B365D]">
-            หน้าจอนำเสนอออกบูธนิทรรศการ (Kiosk Mode)
+            หน้าจอนำเสนอข้อมูลนิทรรศการและออกบูธ
           </h2>
           <p className="text-xs text-stone-500">
-            แสดงผลสถิติจริง รายวัน · รายเดือน · รายปี พร้อมแกลเลอรีภาพ วิดีโอ และดนตรีบรรเลงเบาๆ
+            แสดงผลสรุปผลการดำเนินงานรายวัน รายเดือน และรายปี พร้อมแกลเลอรีภาพ วิดีทัศน์ และดนตรีบรรเลงประกอบ
           </p>
         </div>
 

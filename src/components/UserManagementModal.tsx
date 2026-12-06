@@ -113,7 +113,7 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({
       if (result) {
         if (result.hasUsersTab === false) {
           setSuccessMsg(
-            `ส่งข้อมูลผู้ใช้ ${result.userCount} บัญชีไปยังแท็บ Users แล้ว (กรุณาอัปเดตโค้ด Code.gs และ Deploy เวอร์ชันใหม่เพื่อให้โหลดบัญชีอัตโนมัติเมื่อรีสตาร์ตระบบ)`
+            `ส่งข้อมูลผู้ใช้ ${result.userCount} บัญชีไปยังแท็บ Users เรียบร้อยแล้ว (กรุณาอัปเดตสคริปต์เชื่อมต่อเวอร์ชันล่าสุดและกด Deploy เพื่อให้ข้อมูลซิงค์ครบถ้วน)`
           );
         } else {
           setSuccessMsg(
@@ -222,7 +222,7 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({
             <Users className="h-5 w-5 text-[#1B365D]" />
             <div>
               <h3 className="text-base font-bold text-[#1B365D]">
-                จัดการบัญชีผู้ใช้งานแยกตามสิทธิ์ (Login Accounts)
+                จัดการบัญชีผู้ใช้งานแยกตามสิทธิ์
               </h3>
               <p className="text-xs text-stone-500">
                 สร้างบัญชีเข้าใช้งานให้กรรมการกลุ่ม เจ้าหน้าที่กรมหม่อนไหม และสมาชิกธนาคารไหม
@@ -258,13 +258,13 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({
               <div>
                 <p className="font-semibold">
                   {isSheetBacked
-                    ? 'สำรองบัญชีลงแท็บ "Users" บน Google Sheet อัตโนมัติ'
-                    : 'ยังไม่ได้เชื่อมต่อ Google Sheet — บัญชียังเก็บเฉพาะบนเซิร์ฟเวอร์ชั่วคราว'}
+                    ? 'เชื่อมโยงการสำรองบัญชีผู้ใช้งานลงแท็บ "Users" บน Google Sheet แล้ว'
+                    : 'ยังไม่ได้เชื่อมต่อฐานข้อมูล Google Sheet'}
                 </p>
                 <p className="mt-0.5 text-[11px] opacity-85">
                   {isSheetBacked
-                    ? 'รหัสผ่านถูกเข้ารหัสแบบ Hash บนเซิร์ฟเวอร์ก่อนบันทึกลงแท็บ Users (ไม่เก็บรหัสผ่านจริงในชีต)'
-                    : 'แนะนำให้เชื่อมต่อ GAS Web App หรือ Google Sheets ในเมนู "ตั้งค่าฐานข้อมูลเบื้องหลัง" เพื่อป้องกันข้อมูลบัญชีหายเมื่อเซิร์ฟเวอร์รีสตาร์ต'}
+                    ? 'รหัสผ่านทุกบัญชีถูกเข้ารหัสความปลอดภัยก่อนบันทึกลงแท็บ Users (ไม่เปิดเผยรหัสผ่านจริงในสเปรดชีต)'
+                    : 'แนะนำให้เชื่อมต่อฐานข้อมูลในเมนู "เชื่อมต่อฐานข้อมูลคลาวด์" เพื่อสำรองบัญชีผู้ใช้งานอย่างถาวร'}
                 </p>
               </div>
             </div>
@@ -427,7 +427,7 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({
                 </p>
               ) : accounts.length === 0 ? (
                 <p className="py-6 text-center text-xs text-stone-500">
-                  ยังไม่มีบัญชีที่บันทึกไว้ (กำลังเข้าใช้งานผ่านรหัสผ่านสภาพแวดล้อม)
+                  ยังไม่มีบัญชีผู้ใช้งานที่ลงทะเบียนเพิ่มเติม
                 </p>
               ) : (
                 accounts.map((acc) => {

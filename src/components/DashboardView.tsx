@@ -191,7 +191,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         >
           <SilkFlowRibbon variant="card" pulseKey={dataSignature} />
           <p className="relative z-10 text-xs font-medium text-[#1B365D]">
-            ยอดคงเหลือในคลัง (Real-time)
+            ยอดคงเหลือในคลังปัจจุบัน
           </p>
           <p className="relative z-10 mt-2 font-mono text-2xl font-bold text-stone-900 tabular-nums">
             <SilkValueTransition valueKey={metrics.totalInventoryKg.toFixed(2)}>

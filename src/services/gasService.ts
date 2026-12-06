@@ -178,7 +178,7 @@ export async function saveServerMemberPhoto(
   });
   if (!res.ok) {
     const json = await res.json().catch(() => ({}));
-    throw new Error(json?.error || 'บันทึกรูปภาพสมาชิกบนเซิร์ฟเวอร์ไม่สำเร็จ');
+    throw new Error(json?.error || 'บันทึกรูปภาพสมาชิกไม่สำเร็จ');
   }
 }
 
@@ -683,7 +683,7 @@ export async function fetchFromGasBackground(
 
   const json = await res.json();
   if (!res.ok || !json.ok) {
-    throw new Error(json.error || 'ไม่สามารถดึงข้อมูลจาก GAS Web App ได้');
+    throw new Error(json.error || 'ไม่สามารถดึงข้อมูลจาก Google Sheets ได้');
   }
   return {
     data: parseGasResponseToData(json.data || {}),
@@ -711,6 +711,6 @@ export async function syncToGasBackground(
 
   const json = await res.json();
   if (!res.ok || !json.ok) {
-    throw new Error(json.error || 'ไม่สามารถอัปเดตข้อมูลไปยัง GAS Web App ได้');
+    throw new Error(json.error || 'ไม่สามารถอัปเดตข้อมูลไปยัง Google Sheets ได้');
   }
 }

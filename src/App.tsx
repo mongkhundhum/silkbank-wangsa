@@ -29,7 +29,6 @@ import { User } from 'firebase/auth';
 import {
   resolveBankProfile,
   STANDARD_SILK_PRODUCTS,
-  WANG_HIN_SA_SEED,
 } from './data/wangHinSaSeed';
 import {
   AuthStatus,
@@ -565,24 +564,24 @@ export default function App() {
         showNotice(
           'success',
           usersAdded > 0
-            ? `เชื่อมต่อ GAS สำเร็จ โหลดข้อมูลและกู้คืนบัญชีผู้ใช้ ${usersAdded} บัญชีจากแท็บ Users แล้ว`
+            ? `เชื่อมต่อ Google Sheets สำเร็จ โหลดข้อมูลและกู้คืนบัญชีผู้ใช้ ${usersAdded} บัญชีจากแท็บ Users แล้ว`
             : res.hasUsersTab === false || res.hasBankProfileTab === false
-            ? 'เชื่อมต่อ GAS และโหลดข้อมูลสำเร็จ (อัปเดต Code.gs เวอร์ชันใหม่ 8 แท็บแล้วกด Deploy เพื่อเปิดใช้ซิงค์แท็บ BankProfile และ Users อัตโนมัติ)'
-            : 'เชื่อมต่อ GAS เบื้องหลังและโหลดข้อมูลจาก Google Sheet (รวมแท็บ BankProfile และ Users) สำเร็จ'
+            ? 'เชื่อมต่อ Google Sheets และโหลดข้อมูลสำเร็จ (แนะนำให้อัปเดตสคริปต์เวอร์ชัน 8 แท็บและกด Deploy เพื่อซิงค์ข้อมูลธนาคารและบัญชีผู้ใช้ครบถ้วน)'
+            : 'เชื่อมต่อและโหลดข้อมูลจาก Google Sheet สำเร็จ'
         );
       } else {
         // Sheet is empty -> seed initial structure automatically
         await syncToGasBackground(data, trimmed);
         showNotice(
           'success',
-          'เชื่อมต่อ GAS เบื้องหลังและสร้างโครงสร้างข้อมูลเริ่มต้น (รวมแท็บ BankProfile และ Users) ลง Google Sheet สำเร็จ'
+          'เชื่อมต่อและสร้างโครงสร้างฐานข้อมูลบน Google Sheet เรียบร้อยแล้ว'
         );
       }
       setGasLastSyncedAt(new Date().toISOString());
     } catch (err) {
       showNotice(
         'error',
-        err instanceof Error ? err.message : 'เชื่อมต่อ GAS Web App ไม่สำเร็จ'
+        err instanceof Error ? err.message : 'เชื่อมต่อฐานข้อมูล Google Sheets ไม่สำเร็จ'
       );
     } finally {
       setIsSyncing(false);
@@ -608,11 +607,11 @@ export default function App() {
         setData(merged);
       }
       setGasLastSyncedAt(new Date().toISOString());
-      showNotice('success', 'ดึงข้อมูลล่าสุดจาก Google Sheet ผ่าน GAS สำเร็จ');
+      showNotice('success', 'ดึงข้อมูลล่าสุดจาก Google Sheet สำเร็จ');
     } catch (err) {
       showNotice(
         'error',
-        err instanceof Error ? err.message : 'ดึงข้อมูลจาก GAS ไม่สำเร็จ'
+        err instanceof Error ? err.message : 'ดึงข้อมูลจาก Google Sheet ไม่สำเร็จ'
       );
     } finally {
       setIsSyncing(false);
@@ -627,11 +626,11 @@ export default function App() {
         await syncUsersWithGas(gasUrl || undefined, 'push');
       }
       setGasLastSyncedAt(new Date().toISOString());
-      showNotice('success', 'อัปเดตข้อมูลทั้งหมด (รวมแท็บ Users) ลง Google Sheet ผ่าน GAS สำเร็จ');
+      showNotice('success', 'อัปเดตข้อมูลทั้งหมดลง Google Sheet สำเร็จ');
     } catch (err) {
       showNotice(
         'error',
-        err instanceof Error ? err.message : 'อัปเดตข้อมูลไปยัง GAS ไม่สำเร็จ'
+        err instanceof Error ? err.message : 'อัปเดตข้อมูลไปยัง Google Sheet ไม่สำเร็จ'
       );
     } finally {
       setIsSyncing(false);
@@ -644,7 +643,7 @@ export default function App() {
     setGasUrl('');
     setGasConnected(false);
     setGasLastSyncedAt(null);
-    showNotice('info', 'ยกเลิกการเชื่อมต่อ GAS Web App แล้ว');
+    showNotice('info', 'ยกเลิกการเชื่อมต่อฐานข้อมูล Google Sheets แล้ว');
   };
 
   // Direct Google Workspace handlers
@@ -955,7 +954,7 @@ export default function App() {
         setPendingSyncItem(queued);
         showNotice(
           'warning',
-          'ขณะนี้ออฟไลน์: บันทึกข้อมูลไว้ในคิวรอส่งแล้ว ระบบจะซิงค์ขึ้น Google Sheet อัตโนมัติเมื่ออินเทอร์เน็ตกลับมา',
+          'ขณะนี้ออฟไลน์: บันทึกข้อมูลไว้ในคิวรอส่งแล้ว และจะซิงค์ขึ้น Google Sheet ทันทีเมื่อกลับมาออนไลน์',
           {
             label: 'ลองซิงค์ทันที',
             onClick: () =>
@@ -968,7 +967,7 @@ export default function App() {
       isGasSyncInFlightRef.current = true;
       showNotice(
         'info',
-        'บันทึกข้อมูลเรียบร้อย (กำลังตรวจสอบและซิงค์ลง Google Sheet เบื้องหลัง...)'
+        'บันทึกข้อมูลเรียบร้อย กำลังซิงค์ลง Google Sheet...'
       );
       try {
         let dataToSync = targetData;
@@ -1016,8 +1015,8 @@ export default function App() {
         showNotice(
           'warning',
           err instanceof Error
-            ? `บันทึกบนเครื่องแล้ว แต่ยังส่งลง Google Sheet ไม่สำเร็จ (${err.message}) — เก็บเข้าคิวรอซิงค์อัตโนมัติแล้ว`
-            : 'บันทึกบนเครื่องแล้ว เก็บเข้าคิวรอส่งซ้ำอัตโนมัติเมื่อเชื่อมต่อสำเร็จ',
+            ? `บันทึกข้อมูลแล้ว แต่ยังซิงค์ลง Google Sheet ไม่สำเร็จ (${err.message}) — เก็บเข้าคิวรอส่งซ้ำแล้ว`
+            : 'บันทึกข้อมูลแล้ว เก็บเข้าคิวรอส่งซ้ำเมื่อเชื่อมต่อสำเร็จ',
           {
             label: 'ลองซิงค์อีกครั้ง',
             onClick: () =>
@@ -1148,10 +1147,10 @@ export default function App() {
     } else {
       showNotice(
         'warning',
-        'บันทึกข้อมูลบนหน้าจอชั่วคราวแล้ว แต่ยังไม่ได้บันทึกลง Google Sheet (กรุณาเชื่อมต่อ Google Apps Script หรือ Google Sheets ก่อน)',
+        'บันทึกข้อมูลเรียบร้อยแล้ว (ยังไม่ได้เชื่อมต่อ Google Sheets — กรุณาตั้งค่าการเชื่อมต่อคลาวด์เพื่อสำรองข้อมูลออนไลน์)',
         userRole === 'COMMITTEE'
           ? {
-              label: 'ตั้งค่า Google Sheet',
+              label: 'เชื่อมต่อ Google Sheets',
               onClick: () => {
                 setIsSyncModalOpen(true);
                 if (!needsAuth) loadDriveFiles();
@@ -1585,33 +1584,13 @@ export default function App() {
     commitDataMutation(
       nextData,
       {
-        title: 'ล้างข้อมูลตัวอย่างเพื่อเริ่มใช้งานจริง?',
+        title: 'ล้างข้อมูลบัญชีและสต็อกทั้งหมดเพื่อเริ่มรอบใหม่?',
         description:
-          'จะล้างรายชื่อสมาชิก ล็อต ธุรกรรม และประวัติปรับปรุงสต็อกตัวอย่างออกทั้งหมด แต่ยังคงข้อมูลธนาคารและประเภท/เกรดเส้นไหมมาตรฐานไว้',
+          'จะล้างรายชื่อสมาชิก ล็อตจัดเก็บ ธุรกรรม และประวัติปรับปรุงสต็อกทั้งหมด เพื่อเริ่มต้นรอบบัญชีใหม่ โดยยังคงข้อมูลธนาคารและประเภท/เกรดเส้นไหมมาตรฐานไว้',
         isDanger: true,
         affectedDetails: [
-          'คงข้อมูลธนาคาร (BankProfile) และประเภท/เกรดเส้นไหม (ProductCatalog)',
-          'ล้างข้อมูลสมาชิก, ล็อตจัดเก็บ, ธุรกรรม และปรับปรุงสต็อกให้เป็นศูนย์',
-        ],
-      },
-      () => setIsSyncModalOpen(false)
-    );
-  };
-
-  const handleRestoreDemoSeed = () => {
-    if (userRole !== 'COMMITTEE') return;
-    const nextData: SilkBankData = {
-      ...WANG_HIN_SA_SEED,
-      bankProfile: resolvedBankProfile,
-    };
-    commitDataMutation(
-      nextData,
-      {
-        title: 'โหลดชุดข้อมูลตัวอย่างครบชุด?',
-        description:
-          'จะเติมข้อมูลสมาชิก ล็อต ธุรกรรม และประเภท/เกรดเส้นไหมตัวอย่างทั้งหมด (คงการตั้งค่าข้อมูลธนาคารปัจจุบันไว้)',
-        affectedDetails: [
-          `สมาชิก ${WANG_HIN_SA_SEED.members.length} ราย · เส้นไหม ${WANG_HIN_SA_SEED.products.length} เกรด · ล็อต ${WANG_HIN_SA_SEED.lots.length} ล็อต · ธุรกรรม ${WANG_HIN_SA_SEED.transactions.length} รายการ`,
+          'คงข้อมูลธนาคารและประเภท/เกรดเส้นไหมมาตรฐาน',
+          'ล้างข้อมูลสมาชิก ล็อตจัดเก็บ ธุรกรรม และประวัติปรับปรุงสต็อก',
         ],
       },
       () => setIsSyncModalOpen(false)
@@ -1642,7 +1621,7 @@ export default function App() {
           `เพิ่มสมาชิกใหม่ในแท็บ Members`,
           ...(autoLogin
             ? [
-                `สร้างบัญชี Login อัตโนมัติ: @${autoLogin.username} (สิทธิ์สมาชิกทั่วไป ผูก ${member.memberCode})`,
+                `สร้างบัญชีเข้าใช้งานสำหรับสมาชิก: @${autoLogin.username} (ผูก ${member.memberCode})`,
               ]
             : []),
         ],
@@ -1660,13 +1639,13 @@ export default function App() {
           showNotice(
             'success',
             res.sheetSynced
-              ? `ขึ้นทะเบียนสมาชิกและสร้างบัญชีเข้าสู่ระบบ @${res.user.username} สำเร็จ`
-              : `ขึ้นทะเบียนสมาชิกและสร้างบัญชี @${res.user.username} บนเซิร์ฟเวอร์เรียบร้อย`
+              ? `ขึ้นทะเบียนสมาชิกและสร้างบัญชีเข้าใช้งาน @${res.user.username} สำเร็จ`
+              : `ขึ้นทะเบียนสมาชิกและสร้างบัญชี @${res.user.username} เรียบร้อยแล้ว`
           );
         } catch (err) {
           showNotice(
             'warning',
-            `ขึ้นทะเบียนสมาชิกแล้ว แต่สร้างบัญชี Login ไม่สำเร็จ: ${
+            `ขึ้นทะเบียนสมาชิกแล้ว แต่สร้างบัญชีเข้าใช้งานไม่สำเร็จ: ${
               err instanceof Error ? err.message : 'เกิดข้อผิดพลาด'
             }`
           );
@@ -2124,7 +2103,7 @@ export default function App() {
               >
                 <span className="inline-flex items-center gap-1.5">
                   <Users className="h-3.5 w-3.5 text-[#B87A14]" />
-                  <span>จัดการบัญชีผู้ใช้ (Login)</span>
+                  <span>จัดการบัญชีผู้ใช้งาน</span>
                 </span>
               </button>
 
@@ -2138,18 +2117,14 @@ export default function App() {
               >
                 <span className="inline-flex items-center gap-1.5">
                   <Settings className="h-3.5 w-3.5 text-[#B87A14]" />
-                  <span>ตั้งค่าฐานข้อมูลเบื้องหลัง</span>
+                  <span>เชื่อมต่อฐานข้อมูลคลาวด์</span>
                 </span>
                 <span
                   className={`text-[11px] font-semibold ${
                     isAnyCloudConnected ? 'text-[#166534]' : 'text-stone-400'
                   }`}
                 >
-                  {gasConnected
-                    ? 'GAS'
-                    : connection && !needsAuth
-                    ? 'Sheets'
-                    : 'ตั้งค่า'}
+                  {isAnyCloudConnected ? 'เชื่อมต่อแล้ว' : 'ตั้งค่า'}
                 </span>
               </button>
             </div>
@@ -2361,7 +2336,7 @@ export default function App() {
                         className="flex w-full min-h-[40px] items-center justify-center gap-2 rounded-xl border border-[#D9CEB8] bg-white px-3 text-xs font-medium text-[#1B365D] hover:bg-[#F3ECE0] transition-colors"
                       >
                         <Users className="h-3.5 w-3.5 text-[#B87A14]" />
-                        <span>จัดการบัญชีผู้ใช้ (Login)</span>
+                        <span>จัดการบัญชีผู้ใช้งาน</span>
                       </button>
                       <button
                         type="button"
@@ -2373,7 +2348,7 @@ export default function App() {
                         className="flex w-full min-h-[40px] items-center justify-center gap-2 rounded-xl border border-[#D9CEB8] bg-white px-3 text-xs font-medium text-[#1B365D] hover:bg-[#F3ECE0] transition-colors"
                       >
                         <Settings className="h-3.5 w-3.5 text-[#B87A14]" />
-                        <span>ตั้งค่าฐานข้อมูลเบื้องหลัง (GAS / Sheets)</span>
+                        <span>เชื่อมต่อฐานข้อมูลคลาวด์</span>
                       </button>
                     </>
                   )}
@@ -2543,7 +2518,7 @@ export default function App() {
                   isCloudConnected={isAnyCloudConnected}
                   cloudModeLabel={
                     gasConnected
-                      ? 'Google Apps Script (GAS)'
+                      ? 'Google Apps Script'
                       : 'Google Sheets API'
                   }
                   hasBankProfileTab={hasBankProfileTab}
@@ -2594,7 +2569,6 @@ export default function App() {
           onDisconnectSheet={() => updateConnection(null)}
           onSeedStandardProducts={handleSeedStandardProducts}
           onResetForRealUse={handleResetForRealUse}
-          onRestoreDemoSeed={handleRestoreDemoSeed}
         />
       )}
 

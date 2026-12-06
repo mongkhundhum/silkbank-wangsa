@@ -203,12 +203,12 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     setRestoreSuccessMsg(null);
     const trimmed = useConfiguredOnly ? '' : gasUrlInput.trim();
     if (!useConfiguredOnly && !trimmed && !authStatus.hasGasPersistence) {
-      setErrorMsg('กรุณาวางลิงก์ GAS Web App URL (ลงท้ายด้วย /exec)');
+      setErrorMsg('กรุณาวางลิงก์เชื่อมต่อฐานข้อมูล Google Apps Script (ลงท้ายด้วย /exec)');
       return;
     }
     if (trimmed && !isValidGasWebAppUrl(trimmed)) {
       setErrorMsg(
-        'รูปแบบลิงก์ GAS Web App URL ไม่ถูกต้อง (ต้องขึ้นต้นด้วย https://script.google.com/macros/s/.../exec)'
+        'รูปแบบลิงก์เชื่อมต่อฐานข้อมูลไม่ถูกต้อง (ต้องขึ้นต้นด้วย https://script.google.com/macros/s/.../exec)'
       );
       return;
     }
@@ -222,11 +222,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       await onRefreshStatus();
       if (result.restored) {
         setRestoreSuccessMsg(
-          'กู้คืนบัญชีแอดมินเดิมจาก Google Sheet สำเร็จแล้ว กรุณากรอกชื่อผู้ใช้และรหัสผ่านเดิมเพื่อเข้าสู่ระบบ'
+          'กู้คืนบัญชีผู้ดูแลเดิมจาก Google Sheet สำเร็จแล้ว กรุณากรอกชื่อผู้ใช้และรหัสผ่านเดิมเพื่อเข้าสู่ระบบ'
         );
       } else {
         setRestoreSuccessMsg(
-          'เชื่อมต่อ Google Sheet สำเร็จแล้ว แต่ยังไม่พบบัญชีแอดมินในแท็บ Users กรุณาสร้างบัญชีด้านล่าง (ระบบจะบันทึกลง Google Sheet ให้อัตโนมัติทันที)'
+          'เชื่อมต่อ Google Sheet สำเร็จแล้ว แต่ยังไม่พบบัญชีผู้ดูแลในแท็บ Users กรุณาสร้างบัญชีด้านล่าง ระบบจะจัดเก็บบัญชีลงฐานข้อมูลให้อัตโนมัติ'
         );
       }
     } catch (err) {
@@ -465,7 +465,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                         onClick={() => setShowGasRestore((v) => !v)}
                         className="text-[11px] font-semibold text-[#1B365D] underline hover:text-[#142947]"
                       >
-                        {showGasRestore ? 'ซ่อนช่องใส่ลิงก์' : 'วางลิงก์ GAS เพื่อดึงบัญชีเดิม'}
+                        {showGasRestore ? 'ซ่อนช่องใส่ลิงก์' : 'เชื่อมต่อ Google Sheet เดิม'}
                       </button>
                     </div>
                   </div>
@@ -473,7 +473,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                   {showGasRestore && (
                     <div className="mt-2.5 space-y-2 border-t border-[#E6DEC8] pt-2.5">
                       <p className="text-[11px] text-stone-600">
-                        วางลิงก์ GAS Web App URL (ลงท้ายด้วย <span className="font-mono">/exec</span>) เพื่อดึงบัญชีเดิมกลับมาใช้รหัสผ่านเดิมทันที
+                        วางลิงก์ Web App จาก Google Apps Script (ลงท้ายด้วย <span className="font-mono">/exec</span>) เพื่อกู้คืนบัญชีผู้ดูแลเดิม
                       </p>
                       <div className="flex flex-col gap-2 sm:flex-row">
                         <input
@@ -522,7 +522,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                       maxLength={64}
                       value={username}
                       onChange={(e) => setUsername(e.target.value)}
-                      placeholder="เช่น admin"
+                      placeholder="กำหนดชื่อผู้ใช้ผู้ดูแลระบบ"
                       className="mt-1 min-h-[42px] w-full rounded-xl border border-[#D9CEB8] bg-white px-3.5 text-sm focus:border-[#1B365D] focus:outline-none"
                     />
                   </div>
@@ -535,7 +535,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                       type="text"
                       value={displayName}
                       onChange={(e) => setDisplayName(e.target.value)}
-                      placeholder="เช่น ประธานกลุ่มธนาคารไหมบ้านวังหินซา"
+                      placeholder="กรอกชื่อ-นามสกุลผู้ดูแลระบบ"
                       className="mt-1 min-h-[42px] w-full rounded-xl border border-[#D9CEB8] bg-white px-3.5 text-sm focus:border-[#1B365D] focus:outline-none"
                     />
                   </div>
@@ -716,10 +716,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                     </span>
                   </motion.button>
                 </form>
-
-                <p className="mt-6 text-center text-[11px] text-stone-400">
-                  ระบบตรวจสอบสิทธิ์และความปลอดภัยที่ฝั่งเซิร์ฟเวอร์อัตโนมัติ
-                </p>
               </motion.div>
             )}
           </div>

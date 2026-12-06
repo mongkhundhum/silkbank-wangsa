@@ -185,7 +185,7 @@ export async function syncUsersWithGas(
   });
   const json = await res.json();
   if (!res.ok || !json.ok) {
-    throw new Error(json.error || 'ซิงค์บัญชีผู้ใช้กับ GAS ไม่สำเร็จ');
+    throw new Error(json.error || 'ซิงค์บัญชีผู้ใช้งานกับ Google Sheets ไม่สำเร็จ');
   }
   return {
     userCount: Number(json.userCount || 0),

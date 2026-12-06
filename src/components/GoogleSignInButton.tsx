@@ -11,7 +11,6 @@ import {
   FolderPlus,
   LogOut,
   RefreshCw,
-  RotateCcw,
   Server,
   Sparkles,
   Trash2,
@@ -108,7 +107,6 @@ interface GoogleDriveSyncModalProps {
   // Data initialization helpers
   onSeedStandardProducts?: () => void;
   onResetForRealUse?: () => void;
-  onRestoreDemoSeed?: () => void;
 }
 
 export const GoogleDriveSyncModal: React.FC<GoogleDriveSyncModalProps> = ({
@@ -140,7 +138,6 @@ export const GoogleDriveSyncModal: React.FC<GoogleDriveSyncModalProps> = ({
   onDisconnectSheet,
   onSeedStandardProducts,
   onResetForRealUse,
-  onRestoreDemoSeed,
 }) => {
   const [modeTab, setModeTab] = useState<'GAS' | 'OAUTH'>('GAS');
   const [gasInput, setGasInput] = useState(gasUrl);
@@ -200,10 +197,10 @@ export const GoogleDriveSyncModal: React.FC<GoogleDriveSyncModalProps> = ({
               </div>
               <div>
                 <h3 className="text-lg font-semibold text-[#1B365D]">
-                  ตั้งค่าฐานข้อมูลเบื้องหลัง (Google Sheets / GAS)
+                  เชื่อมต่อฐานข้อมูลคลาวด์ (Google Sheets)
                 </h3>
                 <p className="text-xs text-stone-500">
-                  เชื่อมต่อครั้งเดียวเพื่อให้สมาชิกและเจ้าหน้าที่ใช้งานได้ทันทีโดยไม่ต้องล็อกอินซ้ำ
+                  เชื่อมต่อฐานข้อมูลกลางเพื่อให้คณะกรรมการและเจ้าหน้าที่ใช้งานข้อมูลร่วมกันได้ทุกอุปกรณ์
                 </p>
               </div>
             </div>
@@ -228,7 +225,7 @@ export const GoogleDriveSyncModal: React.FC<GoogleDriveSyncModalProps> = ({
                   : 'text-stone-600 hover:text-stone-900'
               }`}
             >
-              เชื่อมต่อผ่าน Google Apps Script (GAS)
+              เชื่อมต่อผ่าน Google Apps Script
             </button>
             <button
               type="button"
@@ -251,16 +248,16 @@ export const GoogleDriveSyncModal: React.FC<GoogleDriveSyncModalProps> = ({
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
                       <p className="text-xs font-semibold text-[#166534]">
-                        เชื่อมต่อ GAS Web App เบื้องหลังแล้ว
+                        เชื่อมต่อฐานข้อมูล Google Sheets สำเร็จ
                       </p>
                       <p className="mt-0.5 text-xs text-stone-600">
                         {hasServerGasEnv && !gasUrl
-                          ? 'ใช้งานผ่านค่า GAS_WEBAPP_URL บนเซิร์ฟเวอร์อัตโนมัติ'
+                          ? 'เชื่อมต่อผ่านการตั้งค่าฐานข้อมูลกลางของระบบเรียบร้อยแล้ว'
                           : `URL: ${gasUrl}`}
                       </p>
                       {gasLastSyncedAt && (
                         <p className="mt-1 text-xs text-stone-500">
-                          ซิงค์เบื้องหลังล่าสุด:{' '}
+                          อัปเดตข้อมูลล่าสุด:{' '}
                           {new Date(gasLastSyncedAt).toLocaleString('th-TH')}
                         </p>
                       )}
@@ -279,7 +276,7 @@ export const GoogleDriveSyncModal: React.FC<GoogleDriveSyncModalProps> = ({
                           isSyncing ? 'animate-spin' : ''
                         }`}
                       />
-                      ดึงข้อมูลจาก GAS ทันที
+                      ดึงข้อมูลล่าสุดจาก Sheets
                     </button>
                     <button
                       type="button"
@@ -299,7 +296,7 @@ export const GoogleDriveSyncModal: React.FC<GoogleDriveSyncModalProps> = ({
                         }}
                         className="ml-auto text-xs font-medium text-stone-500 hover:text-red-700 underline"
                       >
-                        ยกเลิกการเชื่อมต่อ GAS
+                        ยกเลิกการเชื่อมต่อ
                       </button>
                     )}
                   </div>
@@ -311,9 +308,8 @@ export const GoogleDriveSyncModal: React.FC<GoogleDriveSyncModalProps> = ({
                       วาง Web App URL จาก Google Apps Script
                     </p>
                     <p className="mt-0.5 text-xs text-stone-600">
-                      เมื่อเชื่อมต่อแล้ว ระบบจะบันทึกและอัปเดตลง Google Sheets
-                      เบื้องหลังอัตโนมัติทุกครั้งที่ทำรายการ
-                      โดยผู้ใช้ทั่วไปไม่ต้องกด Sign in with Google
+                      เมื่อเชื่อมต่อแล้ว ระบบจะบันทึกและปรับปรุงข้อมูลลง Google Sheets
+                      ทุกครั้งที่ทำรายการ ทำให้ทีมงานทุกเครื่องเห็นข้อมูลตรงกันโดยไม่ต้องตั้งค่าซ้ำ
                     </p>
                   </div>
 
@@ -373,7 +369,7 @@ export const GoogleDriveSyncModal: React.FC<GoogleDriveSyncModalProps> = ({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 text-xs font-semibold text-[#1B365D]">
                     <Code2 className="h-4 w-4 text-[#B87A14]" />
-                    <span>วิธีติดตั้ง Google Apps Script (Code.gs) บน Google Sheet</span>
+                    <span>คู่มือเชื่อมต่อสคริปต์ Google Apps Script บน Google Sheet</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <button
@@ -389,7 +385,7 @@ export const GoogleDriveSyncModal: React.FC<GoogleDriveSyncModalProps> = ({
                       ) : (
                         <>
                           <Copy className="h-3.5 w-3.5" />
-                          คัดลอก Code.gs
+                          คัดลอกสคริปต์
                         </>
                       )}
                     </button>
@@ -398,7 +394,7 @@ export const GoogleDriveSyncModal: React.FC<GoogleDriveSyncModalProps> = ({
                       onClick={() => setShowCodeGs((v) => !v)}
                       className="text-xs font-medium text-[#88294B] hover:underline"
                     >
-                      {showCodeGs ? 'ซ่อนโค้ด' : 'ดูโค้ด'}
+                      {showCodeGs ? 'ซ่อนสคริปต์' : 'ดูสคริปต์'}
                     </button>
                   </div>
                 </div>
@@ -409,10 +405,10 @@ export const GoogleDriveSyncModal: React.FC<GoogleDriveSyncModalProps> = ({
                     <strong>ส่วนขยาย (Extensions) → Apps Script</strong>
                   </li>
                   <li>
-                    ลบโค้ดเดิมออกแล้ววางโค้ด <strong>Code.gs</strong>{' '}
+                    ลบโค้ดเดิมออกแล้ววางสคริปต์ที่คัดลอก{' '}
                     (รองรับ 8 แท็บ รวมถึงแท็บ <strong>BankProfile</strong>{' '}
                     สำหรับเก็บข้อมูลธนาคาร/ตราสัญลักษณ์ และแท็บ <strong>Users</strong>{' '}
-                    สำหรับเก็บข้อมูลบัญชีผู้ใช้แบบเข้ารหัสไม่ให้หาย)
+                    สำหรับเก็บข้อมูลบัญชีผู้ใช้แบบเข้ารหัส)
                   </li>
                   <li>
                     กด <strong>ทำให้ใช้งานได้ (Deploy) → รายการใหม่ (New deployment)</strong>{' '}
@@ -564,7 +560,7 @@ export const GoogleDriveSyncModal: React.FC<GoogleDriveSyncModalProps> = ({
                               : 'border-stone-300 bg-white text-stone-600'
                           }`}
                         >
-                          ซิงค์อัตโนมัติ (30 วินาที):{' '}
+                          ซิงค์ข้อมูลตามกำหนดเวลา (30 วินาที):{' '}
                           {connection.autoSyncEnabled ? 'เปิดอยู่' : 'ปิด'}
                         </button>
                         <button
@@ -698,15 +694,15 @@ export const GoogleDriveSyncModal: React.FC<GoogleDriveSyncModalProps> = ({
             </div>
           )}
 
-          {/* Initial Data & Catalog Maintenance Utilities */}
-          {(onSeedStandardProducts || onResetForRealUse || onRestoreDemoSeed) && (
+          {/* Catalog & Database Maintenance Utilities */}
+          {(onSeedStandardProducts || onResetForRealUse) && (
             <div className="mt-5 rounded-xl border border-[#E6DEC8] bg-[#FCF9F2] p-4">
               <div className="flex items-center gap-2 text-xs font-semibold text-[#1B365D]">
                 <Database className="h-4 w-4 text-[#B87A14]" />
-                <span>เครื่องมือจัดการข้อมูลเริ่มต้น &amp; ประเภท/เกรดเส้นไหม</span>
+                <span>เครื่องมือจัดการมาตรฐานเส้นไหมและฐานข้อมูล</span>
               </div>
               <p className="mt-1 text-xs text-stone-600">
-                ใช้สำหรับเติมประเภทและเกรดเส้นไหมมาตรฐาน 6 เกรดที่ขาดหาย ล้างข้อมูลตัวอย่างเพื่อเริ่มใช้งานจริง หรือกู้คืนข้อมูลสาธิต
+                เติมรายการประเภทและเกรดเส้นไหมมาตรฐานกรมหม่อนไหม 6 เกรด หรือล้างข้อมูลเพื่อเริ่มต้นรอบบัญชีใหม่
               </p>
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 {onSeedStandardProducts && (
@@ -728,18 +724,7 @@ export const GoogleDriveSyncModal: React.FC<GoogleDriveSyncModalProps> = ({
                     className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-medium text-amber-900 hover:bg-amber-50 disabled:opacity-50"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
-                    ล้างข้อมูลตัวอย่าง (เริ่มใช้จริง + คงเกรดมาตรฐาน)
-                  </button>
-                )}
-                {onRestoreDemoSeed && (
-                  <button
-                    type="button"
-                    onClick={onRestoreDemoSeed}
-                    disabled={isSyncing}
-                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#D9CEB8] bg-white px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-50"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" />
-                    โหลดข้อมูลตัวอย่างครบชุด
+                    ล้างข้อมูลบัญชีและสต็อก (เริ่มรอบใหม่)
                   </button>
                 )}
               </div>

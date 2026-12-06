@@ -53,7 +53,7 @@ export const DEFAULT_SHOWCASE_CONFIG: ShowcaseConfig = {
   ],
   video: {
     title: 'วิดีทัศน์แนะนำธนาคารไหมและวิถีการทอผ้าชุมชน',
-    caption: 'กรรมการกลุ่มสามารถเพิ่มลิงก์ YouTube, Google Drive หรือไฟล์ MP4 เพื่อแสดงบนเวทีบูธ',
+    caption: 'วิถีการเลี้ยงไหม สาวไหม และทอผ้าพื้นบ้านของสมาชิกธนาคารไหมชุมชน',
     url: '',
   },
   showQrCode: true,
@@ -253,7 +253,7 @@ export async function saveShowcaseConfig(
     return {
       ok: false,
       showcaseConfig: config,
-      error: 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ (บันทึกในเครื่องชั่วคราวแล้ว)',
+      error: 'ไม่สามารถเชื่อมต่อระบบกลางได้ (บันทึกข้อมูลไว้ชั่วคราวในอุปกรณ์นี้แล้ว)',
     };
   }
 }

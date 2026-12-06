@@ -103,7 +103,7 @@ export function computeSystemAlerts(
         title: `สต็อกต่ำกว่าเกณฑ์: ${product.name}`,
         detail: `คงเหลือ ${formatKg(totalKg)} กก. (เกณฑ์ขั้นต่ำ ${product.minStockKg} กก.) ควรรับซื้อเพิ่มจากสมาชิก`,
         referenceId: product.id,
-        dateLabel: 'เรียลไทม์',
+        dateLabel: 'สถานะปัจจุบัน',
       });
     } else if (stockStatus === 'OVER') {
       alerts.push({
@@ -113,7 +113,7 @@ export function computeSystemAlerts(
         title: `สินค้าล้นคลัง: ${product.name}`,
         detail: `คงเหลือ ${formatKg(totalKg)} กก. เกินเพดานคลัง ${product.maxStockKg} กก. แนะนำส่งเสริมการจำหน่าย`,
         referenceId: product.id,
-        dateLabel: 'เรียลไทม์',
+        dateLabel: 'สถานะปัจจุบัน',
       });
     }
   });

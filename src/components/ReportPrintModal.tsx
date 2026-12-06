@@ -112,7 +112,7 @@ export const ReportPrintModal: React.FC<ReportPrintModalProps> = ({
         <div className="no-print flex flex-wrap items-center justify-between gap-3 border-b border-[#E6DEC8] px-5 py-3.5">
           <div>
             <h3 className="text-base font-semibold text-[#1B365D]">
-              ตัวอย่างพิมพ์รายงาน A4 (กรมหม่อนไหม / ผู้บริหารกลุ่ม)
+              จัดพิมพ์รายงานสรุปผลขนาด A4 (กรมหม่อนไหม / คณะกรรมการกลุ่ม)
             </h3>
             <p className="text-xs text-stone-500">
               จัดรูปแบบกระดาษ A4 สำหรับยื่นรายงานหรือบันทึกเป็นไฟล์ PDF

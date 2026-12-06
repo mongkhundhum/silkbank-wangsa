@@ -109,7 +109,7 @@ export const PassbookPrintModal: React.FC<PassbookPrintModalProps> = ({
             <BookOpen className="h-5 w-5 text-[#1B365D]" />
             <div>
               <h3 className="text-base font-semibold text-[#1B365D]">
-                ตัวอย่างพิมพ์สมุดบัญชีสมาชิก ({member.memberCode})
+                จัดพิมพ์สมุดบัญชีสมาชิก ({member.memberCode})
               </h3>
               <p className="text-xs text-stone-500">
                 ขนาดมาตรฐาน A4 สำหรับพิมพ์ให้สมาชิกเก็บเป็นหลักฐานหรือบันทึกเป็น PDF

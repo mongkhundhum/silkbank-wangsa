@@ -147,13 +147,13 @@ export const BankSettingsView: React.FC<BankSettingsViewProps> = ({
       } else if (isCloudConnected && res.sheetSyncError) {
         setFeedback({
           type: 'warning',
-          message: `บันทึกข้อมูลบนเซิร์ฟเวอร์เรียบร้อยแล้ว แต่ซิงค์ไปยัง Google Sheets ไม่สำเร็จ: ${res.sheetSyncError}`,
+          message: `บันทึกข้อมูลธนาคารเรียบร้อยแล้ว แต่ซิงค์ไปยัง Google Sheets ไม่สำเร็จ: ${res.sheetSyncError}`,
         });
       } else {
         setFeedback({
           type: 'success',
           message:
-            'บันทึกข้อมูลธนาคารบนเซิร์ฟเวอร์กลางแล้ว แนะนำให้เชื่อมต่อ Google Sheets เบื้องหลังเพื่อสำรองข้อมูลข้ามเครื่องถาวร',
+            'บันทึกข้อมูลธนาคารเรียบร้อยแล้ว แนะนำให้เชื่อมต่อฐานข้อมูล Google Sheets เพื่อสำรองข้อมูลออนไลน์ข้ามอุปกรณ์',
         });
       }
     } catch (err) {
@@ -180,7 +180,7 @@ export const BankSettingsView: React.FC<BankSettingsViewProps> = ({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-xl font-bold text-[#1B365D]">
-            ตั้งค่าข้อมูลธนาคารและองค์กร (Bank Profile Settings)
+            ตั้งค่าข้อมูลธนาคารและองค์กร
           </h2>
           <p className="text-xs text-stone-600">
             ข้อมูลชื่อธนาคาร วันก่อตั้ง ที่อยู่ เบอร์โทร ผู้ลงนาม และตราสัญลักษณ์
@@ -193,7 +193,7 @@ export const BankSettingsView: React.FC<BankSettingsViewProps> = ({
           className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-[#D9CEB8] bg-white px-4 py-2 text-xs font-medium text-[#1B365D] hover:bg-[#FCF9F2] transition-colors whitespace-nowrap"
         >
           <Server className="h-4 w-4 text-[#B87A14]" />
-          <span>ตั้งค่าฐานข้อมูลเบื้องหลัง (GAS / Sheets)</span>
+          <span>เชื่อมต่อฐานข้อมูลคลาวด์</span>
         </button>
       </div>
 
@@ -228,18 +228,18 @@ export const BankSettingsView: React.FC<BankSettingsViewProps> = ({
               >
                 {isCloudConnected
                   ? `เชื่อมต่อการจัดเก็บข้อมูลออนไลน์แล้ว (${cloudModeLabel})`
-                  : 'ขณะนี้บันทึกข้อมูลอยู่บนเซิร์ฟเวอร์หลักของระบบเท่านั้น (ยังไม่ได้เชื่อมต่อ Google Sheets)'}
+                  : 'ขณะนี้จัดเก็บข้อมูลในระบบหลัก (ยังไม่ได้เชื่อมต่อ Google Sheets)'}
               </p>
               <p className="leading-relaxed text-stone-700">
                 {isCloudConnected
-                  ? 'ทุกครั้งที่กดบันทึก ข้อมูลธนาคารและรูปตราสัญลักษณ์จะถูกบันทึกลงทั้งเซิร์ฟเวอร์กลางและแท็บ BankProfile บน Google Sheets ทำให้เครื่องอื่นหรือสาขาอื่นที่เปิดระบบออนไลน์ได้รับข้อมูลเดียวกันทันที ไม่สูญหายแม้เปลี่ยนเครื่องหรือรีสตาร์ทเซิร์ฟเวอร์'
-                  : 'เพื่อให้ข้อมูลธนาคาร สมาชิก รูปภาพ และธุรกรรมทั้งหมดออนไลน์ถาวรและเปิดดูจากเครื่องอื่นได้ไม่หาย แม้มีการอัปเดตหรือย้ายเซิร์ฟเวอร์ กรุณาเชื่อมต่อ Google Sheets / GAS เบื้องหลังไว้ด้วย'}
+                  ? 'ทุกครั้งที่บันทึก ข้อมูลธนาคารและตราสัญลักษณ์จะซิงค์ไปยังแท็บ BankProfile บน Google Sheets เพื่อให้ทุกอุปกรณ์ที่ใช้งานได้รับข้อมูลตรงกันตลอดเวลา'
+                  : 'เพื่อให้ข้อมูลธนาคาร สมาชิก รูปภาพ และธุรกรรมออนไลน์พร้อมใช้งานร่วมกันจากทุกอุปกรณ์ กรุณาเชื่อมต่อฐานข้อมูล Google Sheets'}
               </p>
               {isCloudConnected && hasBankProfileTab === false && (
                 <p className="pt-1 font-medium text-[#92400E]">
-                  คำแนะนำ: สคริปต์ GAS เดิมยังไม่พบแท็บ &ldquo;BankProfile&rdquo;
-                  กรุณาคัดลอก Code.gs เวอร์ชันใหม่ (8 แท็บ) จากหน้าตั้งค่าฐานข้อมูลแล้วกด Deploy เวอร์ชันใหม่
-                  เพื่อให้ Google Sheet ซิงค์ข้อมูลธนาคารกลับมาทุกเครื่องอัตโนมัติ
+                  คำแนะนำ: ยังไม่พบแท็บ &ldquo;BankProfile&rdquo; ในสคริปต์เชื่อมต่อ
+                  กรุณาอัปเดตสคริปต์เวอร์ชันล่าสุดจากหน้าตั้งค่าฐานข้อมูลแล้วกด Deploy ใหม่
+                  เพื่อให้ระบบซิงค์ข้อมูลธนาคารข้ามอุปกรณ์ได้อย่างสมบูรณ์
                 </p>
               )}
               {draft.updatedAt && (
@@ -649,7 +649,7 @@ export const BankSettingsView: React.FC<BankSettingsViewProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs font-semibold text-[#1B365D]">
                   <FileText className="h-4 w-4 text-[#B87A14]" />
-                  <span>ตัวอย่างหัวเอกสารรายงานและสมุดบัญชี</span>
+                  <span>มุมมองหัวเอกสารรายงานและสมุดบัญชี</span>
                 </div>
                 <span className="text-[11px] font-medium text-[#88294B]">
                   อัปเดตตามที่พิมพ์
@@ -718,7 +718,7 @@ export const BankSettingsView: React.FC<BankSettingsViewProps> = ({
             <div className="p-5 sm:p-6 space-y-3">
               <div className="flex items-center gap-2 text-xs font-semibold text-[#1B365D]">
                 <ShieldCheck className="h-4 w-4 text-[#B87A14]" />
-                <span>ตัวอย่างข้อมูลที่จะปรากฏบนบัตรประจำตัวสมาชิก</span>
+                <span>มุมมองข้อมูลบนบัตรประจำตัวสมาชิก</span>
               </div>
 
               <div className="overflow-hidden rounded-2xl border border-[#D4B98C] bg-white">
