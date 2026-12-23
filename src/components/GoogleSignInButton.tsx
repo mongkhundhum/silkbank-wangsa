@@ -106,6 +106,7 @@ interface GoogleDriveSyncModalProps {
   onDisconnectSheet: () => void;
   // Data initialization helpers
   onSeedStandardProducts?: () => void;
+  onClearTransactionHistory?: () => void;
   onResetForRealUse?: () => void;
 }
 
@@ -137,6 +138,7 @@ export const GoogleDriveSyncModal: React.FC<GoogleDriveSyncModalProps> = ({
   onToggleAutoSync,
   onDisconnectSheet,
   onSeedStandardProducts,
+  onClearTransactionHistory,
   onResetForRealUse,
 }) => {
   const [modeTab, setModeTab] = useState<'GAS' | 'OAUTH'>('GAS');
@@ -695,14 +697,16 @@ export const GoogleDriveSyncModal: React.FC<GoogleDriveSyncModalProps> = ({
           )}
 
           {/* Catalog & Database Maintenance Utilities */}
-          {(onSeedStandardProducts || onResetForRealUse) && (
+          {(onSeedStandardProducts ||
+            onClearTransactionHistory ||
+            onResetForRealUse) && (
             <div className="mt-5 rounded-xl border border-[#E6DEC8] bg-[#FCF9F2] p-4">
               <div className="flex items-center gap-2 text-xs font-semibold text-[#1B365D]">
                 <Database className="h-4 w-4 text-[#B87A14]" />
                 <span>เครื่องมือจัดการมาตรฐานเส้นไหมและฐานข้อมูล</span>
               </div>
               <p className="mt-1 text-xs text-stone-600">
-                เติมรายการประเภทและเกรดเส้นไหมมาตรฐานกรมหม่อนไหม 6 เกรด หรือล้างข้อมูลเพื่อเริ่มต้นรอบบัญชีใหม่
+                เติมรายการประเภท/เกรดเส้นไหมมาตรฐานกรมหม่อนไหม 6 เกรด ล้างเฉพาะประวัติรายการโดยคงรายชื่อสมาชิกไว้ หรือล้างข้อมูลทั้งหมดเพื่อเริ่มต้นใหม่ (ซิงค์ลง Google Sheets ที่เชื่อมต่ออยู่ด้วย)
               </p>
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 {onSeedStandardProducts && (
@@ -716,15 +720,26 @@ export const GoogleDriveSyncModal: React.FC<GoogleDriveSyncModalProps> = ({
                     เติมประเภท/เกรดเส้นไหมมาตรฐาน (6 เกรด)
                   </button>
                 )}
+                {onClearTransactionHistory && (
+                  <button
+                    type="button"
+                    onClick={onClearTransactionHistory}
+                    disabled={isSyncing}
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-amber-400 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-950 hover:bg-amber-100 disabled:opacity-50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5 text-amber-700" />
+                    ล้างประวัติรายการและสต็อก (คงสมาชิก)
+                  </button>
+                )}
                 {onResetForRealUse && (
                   <button
                     type="button"
                     onClick={onResetForRealUse}
                     disabled={isSyncing}
-                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-medium text-amber-900 hover:bg-amber-50 disabled:opacity-50"
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-xs font-medium text-rose-800 hover:bg-rose-50 disabled:opacity-50"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
-                    ล้างข้อมูลบัญชีและสต็อก (เริ่มรอบใหม่)
+                    ล้างข้อมูลทั้งหมด (รวมสมาชิก)
                   </button>
                 )}
               </div>

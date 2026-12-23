@@ -14,6 +14,7 @@ export interface PendingSyncItem {
   pendingData: SilkBankData;
   deletedMemberIds?: string[];
   deletedProductIds?: string[];
+  skipRemoteMerge?: boolean;
 }
 
 export function loadPendingGasSync(): PendingSyncItem | null {
@@ -35,6 +36,7 @@ export function loadPendingGasSync(): PendingSyncItem | null {
       deletedProductIds: Array.isArray(parsed.deletedProductIds)
         ? parsed.deletedProductIds
         : [],
+      skipRemoteMerge: Boolean(parsed.skipRemoteMerge),
     };
   } catch {
     return null;

@@ -956,6 +956,7 @@ export default function App() {
         baseSnapshot?: SilkBankData;
         deletedMemberIds?: string[];
         deletedProductIds?: string[];
+        skipRemoteMerge?: boolean;
         reason?: string;
       }
     ) => {
@@ -970,6 +971,7 @@ export default function App() {
           pendingData: targetData,
           deletedMemberIds: options?.deletedMemberIds,
           deletedProductIds: options?.deletedProductIds,
+          skipRemoteMerge: options?.skipRemoteMerge,
         };
         savePendingGasSync(queued);
         setPendingSyncItem(queued);
@@ -992,16 +994,18 @@ export default function App() {
       );
       try {
         let dataToSync = targetData;
-        try {
-          const remoteRes = await fetchFromGasBackground(explicitGasUrl);
-          if (remoteRes.data) {
-            dataToSync = mergeSilkBankStates(baseSnap, targetData, remoteRes.data, {
-              deletedMemberIds: options?.deletedMemberIds,
-              deletedProductIds: options?.deletedProductIds,
-            });
+        if (!options?.skipRemoteMerge) {
+          try {
+            const remoteRes = await fetchFromGasBackground(explicitGasUrl);
+            if (remoteRes.data) {
+              dataToSync = mergeSilkBankStates(baseSnap, targetData, remoteRes.data, {
+                deletedMemberIds: options?.deletedMemberIds,
+                deletedProductIds: options?.deletedProductIds,
+              });
+            }
+          } catch {
+            // If pre-fetch merge check fails transiently, still attempt push directly
           }
-        } catch {
-          // If pre-fetch merge check fails transiently, still attempt push directly
         }
 
         await syncToGasBackground(dataToSync, explicitGasUrl);
@@ -1030,6 +1034,7 @@ export default function App() {
           pendingData: targetData,
           deletedMemberIds: options?.deletedMemberIds,
           deletedProductIds: options?.deletedProductIds,
+          skipRemoteMerge: options?.skipRemoteMerge,
         };
         savePendingGasSync(queued);
         setPendingSyncItem(queued);
@@ -1066,6 +1071,7 @@ export default function App() {
         baseSnapshot: latestQueued.baseSnapshot,
         deletedMemberIds: latestQueued.deletedMemberIds,
         deletedProductIds: latestQueued.deletedProductIds,
+        skipRemoteMerge: latestQueued.skipRemoteMerge,
         reason: latestQueued.reason,
       });
     };
@@ -1106,6 +1112,9 @@ export default function App() {
       isDanger?: boolean;
       deletedMemberIds?: string[];
       deletedProductIds?: string[];
+      skipRemoteMerge?: boolean;
+      requireConfirm?: boolean;
+      confirmLabel?: string;
     },
     onAfterLocal?: () => void
   ) => {
@@ -1154,6 +1163,46 @@ export default function App() {
       return;
     }
 
+    if (confirmInfo.requireConfirm) {
+      setPendingConfirm({
+        title: confirmInfo.title,
+        description: hasGasTarget
+          ? `${confirmInfo.description} และอัปเดตลง Google Sheet ทันที`
+          : `${confirmInfo.description} (ยังไม่ได้เชื่อมต่อ Google Sheets — หากเชื่อมต่อภายหลังให้กดส่งข้อมูลเพื่ออัปเดตชีต)`,
+        affectedDetails: confirmInfo.affectedDetails,
+        confirmLabel: confirmInfo.confirmLabel || 'ยืนยันการดำเนินการ',
+        isDanger: confirmInfo.isDanger,
+        execute: async () => {
+          setData(nextData);
+          if (onAfterLocal) onAfterLocal();
+          if (hasGasTarget) {
+            await runGasBackgroundSync(nextData, gasUrl || undefined, {
+              baseSnapshot,
+              deletedMemberIds: confirmInfo.deletedMemberIds,
+              deletedProductIds: confirmInfo.deletedProductIds,
+              skipRemoteMerge: confirmInfo.skipRemoteMerge,
+              reason: confirmInfo.title,
+            });
+          } else {
+            showNotice(
+              'warning',
+              'บันทึกข้อมูลเรียบร้อยแล้ว (ยังไม่ได้เชื่อมต่อ Google Sheets — กรุณาตั้งค่าการเชื่อมต่อคลาวด์เพื่อสำรองข้อมูลออนไลน์)',
+              userRole === 'COMMITTEE'
+                ? {
+                    label: 'เชื่อมต่อ Google Sheets',
+                    onClick: () => {
+                      setIsSyncModalOpen(true);
+                      if (!needsAuth) loadDriveFiles();
+                    },
+                  }
+                : undefined
+            );
+          }
+        },
+      });
+      return;
+    }
+
     // Immediate local state update + GAS background sync if configured
     setData(nextData);
     if (onAfterLocal) onAfterLocal();
@@ -1163,6 +1212,7 @@ export default function App() {
         baseSnapshot,
         deletedMemberIds: confirmInfo.deletedMemberIds,
         deletedProductIds: confirmInfo.deletedProductIds,
+        skipRemoteMerge: confirmInfo.skipRemoteMerge,
         reason: confirmInfo.title,
       });
     } else {
@@ -1581,6 +1631,44 @@ export default function App() {
     });
   };
 
+  const handleClearTransactionHistory = () => {
+    if (userRole !== 'COMMITTEE') return;
+    const nextData: SilkBankData = {
+      ...data,
+      lots: [],
+      transactions: [],
+      adjustments: [],
+    };
+    const clearedDossier: SericultureDossier = {
+      ...sericultureDossier,
+      cashEntries: [],
+      bankEntries: [],
+      expectedOutputs: {},
+    };
+    commitDataMutation(
+      nextData,
+      {
+        title: 'ล้างประวัติการบันทึกรายการและสต็อกทั้งหมด (คงรายชื่อสมาชิก)?',
+        description:
+          'จะล้างรายการธุรกรรม (Transactions), ล็อตจัดเก็บ (StorageLots), ประวัติปรับปรุงสต็อก (StockAdjustments) และรายการเงินสด/เงินฝาก/ประมาณการในเอกสารทั้งหมด พร้อมอัปเดตลง Google Sheets',
+        isDanger: true,
+        requireConfirm: true,
+        skipRemoteMerge: true,
+        confirmLabel: 'ยืนยันล้างประวัติรายการ',
+        affectedDetails: [
+          `คงรายชื่อสมาชิก (${data.members.length} คน), ประเภท/เกรดเส้นไหม (${data.products.length} รายการ), ข้อมูลธนาคาร และบัญชีผู้ใช้`,
+          `ล้างธุรกรรม (${data.transactions.length}), ล็อตจัดเก็บ (${data.lots.length}), ประวัติปรับปรุงสต็อก (${data.adjustments.length})`,
+          'ล้างรายการบัญชีเงินสด, บัญชีเงินฝาก และประมาณการยืม-คืนในชุดเอกสารประจำปี',
+        ],
+      },
+      () => {
+        setSericultureDossier(clearedDossier);
+        saveSericultureDossier(clearedDossier).catch(() => {});
+        setIsSyncModalOpen(false);
+      }
+    );
+  };
+
   const handleResetForRealUse = () => {
     if (userRole !== 'COMMITTEE') return;
     const existingIds = new Set(data.products.map((p) => p.id));
@@ -1602,19 +1690,32 @@ export default function App() {
       transactions: [],
       adjustments: [],
     };
+    const clearedDossier: SericultureDossier = {
+      ...sericultureDossier,
+      cashEntries: [],
+      bankEntries: [],
+      expectedOutputs: {},
+    };
     commitDataMutation(
       nextData,
       {
-        title: 'ล้างข้อมูลบัญชีและสต็อกทั้งหมดเพื่อเริ่มรอบใหม่?',
+        title: 'ล้างข้อมูลทั้งหมด (รวมสมาชิก) เพื่อเริ่มรอบใหม่?',
         description:
-          'จะล้างรายชื่อสมาชิก ล็อตจัดเก็บ ธุรกรรม และประวัติปรับปรุงสต็อกทั้งหมด เพื่อเริ่มต้นรอบบัญชีใหม่ โดยยังคงข้อมูลธนาคารและประเภท/เกรดเส้นไหมมาตรฐานไว้',
+          'จะล้างรายชื่อสมาชิก ล็อตจัดเก็บ ธุรกรรม ประวัติปรับปรุงสต็อก และรายการเงินสด/เงินฝากในเอกสารทั้งหมด โดยยังคงข้อมูลธนาคาร ประเภท/เกรดเส้นไหมมาตรฐาน และบัญชีผู้ใช้ไว้',
         isDanger: true,
+        requireConfirm: true,
+        skipRemoteMerge: true,
+        confirmLabel: 'ยืนยันล้างข้อมูลทั้งหมด',
         affectedDetails: [
-          'คงข้อมูลธนาคารและประเภท/เกรดเส้นไหมมาตรฐาน',
-          'ล้างข้อมูลสมาชิก ล็อตจัดเก็บ ธุรกรรม และประวัติปรับปรุงสต็อก',
+          'คงข้อมูลธนาคาร ประเภท/เกรดเส้นไหมมาตรฐาน และบัญชีผู้ใช้',
+          'ล้างข้อมูลสมาชิก ล็อตจัดเก็บ ธุรกรรม และประวัติปรับปรุงสต็อกทั้งหมด',
         ],
       },
-      () => setIsSyncModalOpen(false)
+      () => {
+        setSericultureDossier(clearedDossier);
+        saveSericultureDossier(clearedDossier).catch(() => {});
+        setIsSyncModalOpen(false);
+      }
     );
   };
 
@@ -2600,6 +2701,7 @@ export default function App() {
           }
           onDisconnectSheet={() => updateConnection(null)}
           onSeedStandardProducts={handleSeedStandardProducts}
+          onClearTransactionHistory={handleClearTransactionHistory}
           onResetForRealUse={handleResetForRealUse}
         />
       )}
