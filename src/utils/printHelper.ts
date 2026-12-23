@@ -143,7 +143,7 @@ export function downloadPrintableElement(
   <title>${escapeHtml(options.title)}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet" />
   ${linkTags}
   <style>
 ${safeCssText}
@@ -151,10 +151,11 @@ ${pageRule}
 html, body, h1, h2, h3, h4, h5, h6, button, input, select, textarea, th, td, code, pre, svg, text, tspan {
   font-family: "Prompt", system-ui, sans-serif;
 }
-body {
-  background: #f5f2eb;
+html, body {
+  background: #ffffff !important;
+  background-image: none !important;
   margin: 0;
-  padding: 20px 12px 40px;
+  padding: 16px 12px 32px;
 }
 .standalone-toolbar {
   max-width: ${wrapWidth};
@@ -184,8 +185,8 @@ body {
 .standalone-sheet-wrap {
   max-width: ${wrapWidth};
   margin: 0 auto;
-  background: #ffffff;
-  box-shadow: 0 2px 16px rgba(0, 0, 0, 0.08);
+  background: #ffffff !important;
+  box-shadow: none !important;
 }
 .print-only-inline {
   display: inline !important;
@@ -194,12 +195,32 @@ body {
   display: block !important;
 }
 .official-doc,
+.official-doc * {
+  font-family: "TH Sarabun New", "TH SarabunPSK", "Sarabun", system-ui, sans-serif !important;
+}
+.official-doc,
 .official-doc > div {
   border: none !important;
   border-radius: 0 !important;
   box-shadow: none !important;
   background: #ffffff !important;
   color: #000000 !important;
+}
+.official-doc h2 {
+  font-size: 22px !important;
+  line-height: 1.3 !important;
+}
+.official-doc h3 {
+  font-size: 20px !important;
+  line-height: 1.3 !important;
+}
+.official-doc h4 {
+  font-size: 17px !important;
+}
+.official-doc p,
+.official-doc li {
+  font-size: 15px !important;
+  line-height: 1.45 !important;
 }
 .official-doc * {
   color: #000000 !important;
@@ -239,7 +260,8 @@ body {
 .official-doc .print-table-fit {
   min-width: 0 !important;
   width: 100% !important;
-  font-size: ${isLandscape ? '9.5px' : '11px'} !important;
+  font-size: ${isLandscape ? '12px' : '14px'} !important;
+  line-height: 1.3 !important;
 }
 .official-doc .print-table-fit th,
 .official-doc .print-table-fit td {
@@ -249,11 +271,11 @@ body {
   .no-print, .silk-khit-trim, .standalone-toolbar { display: none !important; }
   .print-only-inline { display: inline !important; }
   .print-only-block { display: block !important; }
-  body { background: #ffffff !important; padding: 0 !important; margin: 0 !important; }
-  .standalone-sheet-wrap { max-width: none !important; margin: 0 !important; box-shadow: none !important; }
-  .print-a4, .print-a4-landscape { max-width: none !important; width: 100% !important; padding: 0 !important; border: none !important; border-radius: 0 !important; box-shadow: none !important; }
-  .official-doc, .official-doc > div { padding-left: 0 !important; padding-right: 0 !important; padding-top: 0 !important; }
-  .print-table-fit { min-width: 0 !important; width: 100% !important; table-layout: auto !important; font-size: ${isLandscape ? '9.5px' : '11px'} !important; }
+  html, body { background: #ffffff !important; background-image: none !important; padding: 0 !important; margin: 0 !important; }
+  .standalone-sheet-wrap { max-width: none !important; margin: 0 !important; box-shadow: none !important; background: #ffffff !important; }
+  .print-a4, .print-a4-landscape { max-width: none !important; width: 100% !important; padding: 0 !important; border: none !important; border-radius: 0 !important; box-shadow: none !important; background: #ffffff !important; }
+  .official-doc, .official-doc > div { padding-left: 0 !important; padding-right: 0 !important; padding-top: 0 !important; background: #ffffff !important; }
+  .print-table-fit { min-width: 0 !important; width: 100% !important; table-layout: auto !important; font-size: ${isLandscape ? '12px' : '14px'} !important; }
   .print-table-fit th, .print-table-fit td { padding: ${isLandscape ? '3px 3px' : '4px 6px'} !important; }
   .print-page-break { break-before: page; page-break-before: always; }
   .overflow-x-auto { overflow: visible !important; }

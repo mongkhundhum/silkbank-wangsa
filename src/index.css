@@ -184,6 +184,12 @@
   min-width: 18px;
 }
 
+/* TH Sarabun font scoped strictly to official printable documents */
+.official-doc,
+.official-doc *:not(.no-print):not(.no-print *) {
+  font-family: "TH Sarabun New", "TH SarabunPSK", "Sarabun", system-ui, sans-serif !important;
+}
+
 /* Print Layout for Receipts (Thermal 80mm / A4), Member ID Cards, Passbooks, and Official Reports */
 @media print {
   @page {
@@ -196,13 +202,19 @@
   }
   html,
   body,
-  #root {
+  #root,
+  main,
+  .app-print-background,
+  .silk-weave-surface {
     background: #ffffff !important;
+    background-image: none !important;
     color: #000000 !important;
     height: auto !important;
     min-height: 0 !important;
     overflow: visible !important;
     display: block !important;
+    margin: 0 !important;
+    padding: 0 !important;
   }
   .no-print,
   .silk-khit-trim {
@@ -327,8 +339,23 @@
     min-width: 0 !important;
     width: 100% !important;
   }
+  .official-doc .print-table-fit {
+    font-size: 14px !important;
+  }
+  .official-doc.print-a4-landscape .print-table-fit {
+    font-size: 12px !important;
+  }
+  .official-doc h2 {
+    font-size: 22px !important;
+  }
+  .official-doc h3 {
+    font-size: 20px !important;
+  }
+  .official-doc p {
+    font-size: 15px !important;
+  }
   .print-a4-landscape .print-table-fit {
-    font-size: 9.5px !important;
+    font-size: 11.5px !important;
   }
   .print-a4-landscape .print-table-fit th,
   .print-a4-landscape .print-table-fit td {
