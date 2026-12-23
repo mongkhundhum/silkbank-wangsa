@@ -101,6 +101,7 @@ const GAS_CONFIG_FILE = path.join(AUTH_DATA_DIR, 'gas-config.json');
 const MEMBER_PHOTOS_FILE = path.join(AUTH_DATA_DIR, 'member-photos.json');
 const BANK_PROFILE_FILE = path.join(AUTH_DATA_DIR, 'bank-profile.json');
 const SHOWCASE_CONFIG_FILE = path.join(AUTH_DATA_DIR, 'showcase-config.json');
+const SERICULTURE_DOSSIER_FILE = path.join(AUTH_DATA_DIR, 'sericulture-dossier.json');
 
 interface ServerBankProfile {
   bankName: string;
@@ -451,6 +452,343 @@ function saveShowcaseConfig(config: ServerShowcaseConfig): void {
     mode: 0o600,
   });
   fs.renameSync(tmpFile, SHOWCASE_CONFIG_FILE);
+}
+
+function cleanDossierNumber(val: unknown, fallback = 0, min = -1e12, max = 1e12): number {
+  const n = typeof val === 'number' ? val : Number(val);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, n));
+}
+
+function cleanDossierText(val: unknown, maxLen = 1000): string {
+  if (typeof val !== 'string') return '';
+  return val.trim().slice(0, maxLen);
+}
+
+function cleanDossierDate(val: unknown): string {
+  if (typeof val !== 'string') return '';
+  const trimmed = val.trim();
+  return /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? trimmed : '';
+}
+
+const DEFAULT_SERICULTURE_DOSSIER = {
+  fiscalYearBe: 2570,
+  periodStartDate: '',
+  periodEndDate: '',
+  bankDisplayName: '',
+  bankLocation: '',
+  chairpersonName: '',
+  centerName: 'ศูนย์หม่อนไหมเฉลิมพระเกียรติฯ',
+  responsibleAgency: 'สำนักพัฒนาและถ่ายทอดเทคโนโลยีหม่อนไหม กรมหม่อนไหม',
+  projectOfficerName: '',
+  groupStatus: 'วิสาหกิจชุมชน',
+  submissionEmail: 'silkgroup@qsds.go.th',
+  bankAccount: {
+    bankName: '',
+    accountType: 'ออมทรัพย์',
+    branch: '',
+    accountName: '',
+    accountNumber: '',
+  },
+  loanInterestRatePercent: 0,
+  cashEntries: [] as Array<{
+    id: string;
+    date: string;
+    description: string;
+    received: number;
+    paid: number;
+  }>,
+  bankEntries: [] as Array<{
+    id: string;
+    date: string;
+    description: string;
+    deposit: number;
+    withdraw: number;
+    interest: number;
+  }>,
+  expectedOutputs: {} as Record<
+    string,
+    { productType: string; expectedQty: number; unit: string; estimatedRevenue: number }
+  >,
+  incomeStatementExtra: {
+    silkFabricCashSales: 0,
+    otherInputCashSales: 0,
+    loanInterestIncome: 0,
+    depositInterestIncome: 0,
+    otherIncome: 0,
+    silkFabricPurchase: 0,
+    otherInputPurchase: 0,
+    dividendPaid: 0,
+    otherExpenses: 0,
+  },
+  balanceSheetExtra: {
+    otherInputInventoryValue: 0,
+    silkFabricInventoryValue: 0,
+    accruedLoanInterest: 0,
+    nonCurrentAssets: 0,
+    initialGrantCapital: 0,
+    shareCapital: 0,
+    entranceFees: 0,
+    retainedEarnings: 0,
+    accumulatedDepositInterest: 0,
+    accountsPayable: 0,
+    otherLoans: 0,
+    nonCurrentLiabilities: 0,
+  },
+  training: {
+    conductedDate: '',
+    participantsCount: 0,
+    details: '',
+    ruleRevisionNotes: '',
+    speakerName: '',
+    budgetReceived: 0,
+    budgetSpent: 0,
+    satisfactionLevel: '',
+  },
+  governance: {
+    committeeList: '',
+    regulationsSummary: '',
+    lendingPolicySummary: '',
+  },
+  subsidyBudgetBaht: 0,
+  subsidyItems: [] as Array<{
+    id: string;
+    itemName: string;
+    quantity: number;
+    unit: string;
+    unitPrice: number;
+  }>,
+  projectSummary: {
+    successFactors: '',
+    obstacles: '',
+    solutions: '',
+    recommendations: '',
+  },
+  activityPhotos: [] as Array<{
+    id: string;
+    title: string;
+    caption: string;
+    imageUrl: string;
+  }>,
+};
+
+function sanitizeSericultureDossier(raw: unknown) {
+  const input = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const bankAcc =
+    input.bankAccount && typeof input.bankAccount === 'object'
+      ? (input.bankAccount as Record<string, unknown>)
+      : {};
+  const inc =
+    input.incomeStatementExtra && typeof input.incomeStatementExtra === 'object'
+      ? (input.incomeStatementExtra as Record<string, unknown>)
+      : {};
+  const bal =
+    input.balanceSheetExtra && typeof input.balanceSheetExtra === 'object'
+      ? (input.balanceSheetExtra as Record<string, unknown>)
+      : {};
+  const tr =
+    input.training && typeof input.training === 'object'
+      ? (input.training as Record<string, unknown>)
+      : {};
+  const gov =
+    input.governance && typeof input.governance === 'object'
+      ? (input.governance as Record<string, unknown>)
+      : {};
+  const sum =
+    input.projectSummary && typeof input.projectSummary === 'object'
+      ? (input.projectSummary as Record<string, unknown>)
+      : {};
+
+  const cashEntries = Array.isArray(input.cashEntries)
+    ? input.cashEntries
+        .slice(0, 500)
+        .map((item, idx) => {
+          const r = item && typeof item === 'object' ? (item as Record<string, unknown>) : {};
+          return {
+            id: cleanDossierText(r.id, 80) || `cash-${idx + 1}`,
+            date: cleanDossierDate(r.date) || new Date().toISOString().slice(0, 10),
+            description: cleanDossierText(r.description, 300),
+            received: cleanDossierNumber(r.received, 0, 0),
+            paid: cleanDossierNumber(r.paid, 0, 0),
+          };
+        })
+        .filter((e) => e.description.length > 0 || e.received > 0 || e.paid > 0)
+    : [];
+
+  const bankEntries = Array.isArray(input.bankEntries)
+    ? input.bankEntries
+        .slice(0, 500)
+        .map((item, idx) => {
+          const r = item && typeof item === 'object' ? (item as Record<string, unknown>) : {};
+          return {
+            id: cleanDossierText(r.id, 80) || `bank-${idx + 1}`,
+            date: cleanDossierDate(r.date) || new Date().toISOString().slice(0, 10),
+            description: cleanDossierText(r.description, 300),
+            deposit: cleanDossierNumber(r.deposit, 0, 0),
+            withdraw: cleanDossierNumber(r.withdraw, 0, 0),
+            interest: cleanDossierNumber(r.interest, 0, 0),
+          };
+        })
+        .filter((e) => e.description.length > 0 || e.deposit > 0 || e.withdraw > 0 || e.interest > 0)
+    : [];
+
+  const expectedOutputs: Record<
+    string,
+    { productType: string; expectedQty: number; unit: string; estimatedRevenue: number }
+  > = {};
+  if (input.expectedOutputs && typeof input.expectedOutputs === 'object') {
+    const entries = Object.entries(input.expectedOutputs as Record<string, unknown>).slice(0, 500);
+    for (const [k, v] of entries) {
+      const safeKey = cleanDossierText(k, 80);
+      if (!safeKey || !v || typeof v !== 'object') continue;
+      const r = v as Record<string, unknown>;
+      expectedOutputs[safeKey] = {
+        productType: cleanDossierText(r.productType, 200),
+        expectedQty: cleanDossierNumber(r.expectedQty, 0, 0),
+        unit: cleanDossierText(r.unit, 40) || 'ผืน',
+        estimatedRevenue: cleanDossierNumber(r.estimatedRevenue, 0, 0),
+      };
+    }
+  }
+
+  const subsidyItems = Array.isArray(input.subsidyItems)
+    ? input.subsidyItems
+        .slice(0, 100)
+        .map((item, idx) => {
+          const r = item && typeof item === 'object' ? (item as Record<string, unknown>) : {};
+          return {
+            id: cleanDossierText(r.id, 80) || `sub-${idx + 1}`,
+            itemName: cleanDossierText(r.itemName, 200),
+            quantity: cleanDossierNumber(r.quantity, 0, 0),
+            unit: cleanDossierText(r.unit, 40) || 'กก.',
+            unitPrice: cleanDossierNumber(r.unitPrice, 0, 0),
+          };
+        })
+        .filter((i) => i.itemName.length > 0 || i.quantity > 0 || i.unitPrice > 0)
+    : [];
+
+  const activityPhotos = Array.isArray(input.activityPhotos)
+    ? input.activityPhotos
+        .slice(0, 20)
+        .map((item, idx) => {
+          const r = item && typeof item === 'object' ? (item as Record<string, unknown>) : {};
+          const imageUrl = sanitizeShowcaseImageUrl(r.imageUrl);
+          if (!imageUrl) return null;
+          return {
+            id: cleanDossierText(r.id, 80) || `act-${idx + 1}`,
+            title: cleanDossierText(r.title, 160),
+            caption: cleanDossierText(r.caption, 400),
+            imageUrl,
+          };
+        })
+        .filter((p): p is NonNullable<typeof p> => Boolean(p))
+    : [];
+
+  const rawEmail = cleanDossierText(input.submissionEmail, 120);
+  const safeEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)
+    ? rawEmail
+    : DEFAULT_SERICULTURE_DOSSIER.submissionEmail;
+
+  return {
+    fiscalYearBe: Math.round(cleanDossierNumber(input.fiscalYearBe, 2570, 2560, 2600)),
+    periodStartDate: cleanDossierDate(input.periodStartDate),
+    periodEndDate: cleanDossierDate(input.periodEndDate),
+    bankDisplayName: cleanDossierText(input.bankDisplayName, 160),
+    bankLocation: cleanDossierText(input.bankLocation, 300),
+    chairpersonName: cleanDossierText(input.chairpersonName, 160),
+    centerName:
+      cleanDossierText(input.centerName, 200) || DEFAULT_SERICULTURE_DOSSIER.centerName,
+    responsibleAgency:
+      cleanDossierText(input.responsibleAgency, 240) ||
+      DEFAULT_SERICULTURE_DOSSIER.responsibleAgency,
+    projectOfficerName: cleanDossierText(input.projectOfficerName, 160),
+    groupStatus:
+      cleanDossierText(input.groupStatus, 120) || DEFAULT_SERICULTURE_DOSSIER.groupStatus,
+    submissionEmail: safeEmail,
+    bankAccount: {
+      bankName: cleanDossierText(bankAcc.bankName, 120),
+      accountType: cleanDossierText(bankAcc.accountType, 80) || 'ออมทรัพย์',
+      branch: cleanDossierText(bankAcc.branch, 120),
+      accountName: cleanDossierText(bankAcc.accountName, 160),
+      accountNumber: cleanDossierText(bankAcc.accountNumber, 60),
+    },
+    loanInterestRatePercent: cleanDossierNumber(input.loanInterestRatePercent, 0, 0, 100),
+    cashEntries,
+    bankEntries,
+    expectedOutputs,
+    incomeStatementExtra: {
+      silkFabricCashSales: cleanDossierNumber(inc.silkFabricCashSales, 0, 0),
+      otherInputCashSales: cleanDossierNumber(inc.otherInputCashSales, 0, 0),
+      loanInterestIncome: cleanDossierNumber(inc.loanInterestIncome, 0, 0),
+      depositInterestIncome: cleanDossierNumber(inc.depositInterestIncome, 0, 0),
+      otherIncome: cleanDossierNumber(inc.otherIncome, 0, 0),
+      silkFabricPurchase: cleanDossierNumber(inc.silkFabricPurchase, 0, 0),
+      otherInputPurchase: cleanDossierNumber(inc.otherInputPurchase, 0, 0),
+      dividendPaid: cleanDossierNumber(inc.dividendPaid, 0, 0),
+      otherExpenses: cleanDossierNumber(inc.otherExpenses, 0, 0),
+    },
+    balanceSheetExtra: {
+      otherInputInventoryValue: cleanDossierNumber(bal.otherInputInventoryValue, 0, 0),
+      silkFabricInventoryValue: cleanDossierNumber(bal.silkFabricInventoryValue, 0, 0),
+      accruedLoanInterest: cleanDossierNumber(bal.accruedLoanInterest, 0, 0),
+      nonCurrentAssets: cleanDossierNumber(bal.nonCurrentAssets, 0, 0),
+      initialGrantCapital: cleanDossierNumber(bal.initialGrantCapital, 0, 0),
+      shareCapital: cleanDossierNumber(bal.shareCapital, 0, 0),
+      entranceFees: cleanDossierNumber(bal.entranceFees, 0, 0),
+      retainedEarnings: cleanDossierNumber(bal.retainedEarnings, 0, -1e12, 1e12),
+      accumulatedDepositInterest: cleanDossierNumber(bal.accumulatedDepositInterest, 0, 0),
+      accountsPayable: cleanDossierNumber(bal.accountsPayable, 0, 0),
+      otherLoans: cleanDossierNumber(bal.otherLoans, 0, 0),
+      nonCurrentLiabilities: cleanDossierNumber(bal.nonCurrentLiabilities, 0, 0),
+    },
+    training: {
+      conductedDate: cleanDossierText(tr.conductedDate, 120),
+      participantsCount: Math.round(cleanDossierNumber(tr.participantsCount, 0, 0, 10000)),
+      details: cleanDossierText(tr.details, 2000),
+      ruleRevisionNotes: cleanDossierText(tr.ruleRevisionNotes, 2000),
+      speakerName: cleanDossierText(tr.speakerName, 300),
+      budgetReceived: cleanDossierNumber(tr.budgetReceived, 0, 0),
+      budgetSpent: cleanDossierNumber(tr.budgetSpent, 0, 0),
+      satisfactionLevel: cleanDossierText(tr.satisfactionLevel, 160),
+    },
+    governance: {
+      committeeList: cleanDossierText(gov.committeeList, 2000),
+      regulationsSummary: cleanDossierText(gov.regulationsSummary, 2000),
+      lendingPolicySummary: cleanDossierText(gov.lendingPolicySummary, 2000),
+    },
+    subsidyBudgetBaht: cleanDossierNumber(input.subsidyBudgetBaht, 0, 0),
+    subsidyItems,
+    projectSummary: {
+      successFactors: cleanDossierText(sum.successFactors, 2000),
+      obstacles: cleanDossierText(sum.obstacles, 2000),
+      solutions: cleanDossierText(sum.solutions, 2000),
+      recommendations: cleanDossierText(sum.recommendations, 2000),
+    },
+    activityPhotos,
+    updatedAt: typeof input.updatedAt === 'string' ? input.updatedAt : undefined,
+  };
+}
+
+function loadSericultureDossier() {
+  try {
+    if (!fs.existsSync(SERICULTURE_DOSSIER_FILE)) {
+      return DEFAULT_SERICULTURE_DOSSIER;
+    }
+    const raw = fs.readFileSync(SERICULTURE_DOSSIER_FILE, 'utf-8');
+    return sanitizeSericultureDossier(JSON.parse(raw));
+  } catch {
+    return DEFAULT_SERICULTURE_DOSSIER;
+  }
+}
+
+function saveSericultureDossier(dossier: ReturnType<typeof sanitizeSericultureDossier>): void {
+  ensureAuthDataDir();
+  const tmpFile = `${SERICULTURE_DOSSIER_FILE}.${process.pid}.tmp`;
+  fs.writeFileSync(tmpFile, JSON.stringify(dossier, null, 2), {
+    encoding: 'utf-8',
+    mode: 0o600,
+  });
+  fs.renameSync(tmpFile, SERICULTURE_DOSSIER_FILE);
 }
 
 function cleanProfileText(
@@ -1955,6 +2293,27 @@ async function startServer() {
     return res.json({
       ok: true,
       showcaseConfig: sanitized,
+    });
+  });
+
+  // --- Official FY2570 Sericulture Accounting & Report Dossier Endpoints ---
+
+  app.get('/api/sericulture-dossier', requireAuth(['COMMITTEE', 'SERICULTURE_OFFICER']), (_req, res) => {
+    res.json({
+      ok: true,
+      dossier: loadSericultureDossier(),
+    });
+  });
+
+  app.put('/api/sericulture-dossier', requireAuth(['COMMITTEE']), (req: AuthenticatedRequest, res) => {
+    const sanitized = sanitizeSericultureDossier({
+      ...(req.body && typeof req.body === 'object' ? req.body : {}),
+      updatedAt: new Date().toISOString(),
+    });
+    saveSericultureDossier(sanitized);
+    return res.json({
+      ok: true,
+      dossier: sanitized,
     });
   });
 

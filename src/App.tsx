@@ -37,6 +37,7 @@ import {
   GoogleSheetsConnection,
   Member,
   RepaymentMethod,
+  SericultureDossier,
   ShowcaseConfig,
   SilkBankData,
   SilkProduct,
@@ -107,6 +108,12 @@ import {
   fetchShowcaseConfig,
   saveShowcaseConfig,
 } from './services/showcaseService';
+import {
+  DEFAULT_SERICULTURE_DOSSIER,
+  fetchSericultureDossier,
+  loadLocalSericultureDossier,
+  saveSericultureDossier,
+} from './services/sericultureDossierService';
 
 type ActiveTab =
   | 'dashboard'
@@ -224,6 +231,9 @@ export default function App() {
   );
   const [showcaseConfig, setShowcaseConfig] = useState<ShowcaseConfig>(
     DEFAULT_SHOWCASE_CONFIG
+  );
+  const [sericultureDossier, setSericultureDossier] = useState<SericultureDossier>(
+    () => loadLocalSericultureDossier()
   );
 
   const [data, setData] = useState<SilkBankData>(EMPTY_SILK_BANK_DATA);
@@ -394,15 +404,23 @@ export default function App() {
     setInitialGasLoadError(null);
 
     const initGas = async () => {
-      const [serverEnv, serverPhotos, serverProfile, serverShowcase] =
-        await Promise.all([
-          checkServerGasConfig(),
-          fetchServerMemberPhotos(),
-          fetchServerBankProfile(),
-          authUser.role !== 'MEMBER'
-            ? fetchShowcaseConfig()
-            : Promise.resolve(null),
-        ]);
+      const [
+        serverEnv,
+        serverPhotos,
+        serverProfile,
+        serverShowcase,
+        serverDossier,
+      ] = await Promise.all([
+        checkServerGasConfig(),
+        fetchServerMemberPhotos(),
+        fetchServerBankProfile(),
+        authUser.role !== 'MEMBER'
+          ? fetchShowcaseConfig()
+          : Promise.resolve(null),
+        authUser.role !== 'MEMBER'
+          ? fetchSericultureDossier()
+          : Promise.resolve(null),
+      ]);
       if (!active) return;
       serverPhotosRef.current = serverPhotos;
       if (serverProfile) {
@@ -410,6 +428,9 @@ export default function App() {
       }
       if (serverShowcase) {
         setShowcaseConfig(serverShowcase);
+      }
+      if (serverDossier) {
+        setSericultureDossier(serverDossier);
       }
       setHasServerGasEnv(serverEnv);
 
@@ -1864,6 +1885,7 @@ export default function App() {
     setIsInitialDataReady(false);
     setInitialGasLoadError(null);
     setData(EMPTY_SILK_BANK_DATA);
+    setSericultureDossier(DEFAULT_SERICULTURE_DOSSIER);
     setGasConnected(false);
     setMobileMenuOpen(false);
     setIsSyncModalOpen(false);
@@ -2493,7 +2515,17 @@ export default function App() {
               )}
 
               {activeTab === 'export_reports' && userRole !== 'MEMBER' && (
-                <ExportReportsView data={data} />
+                <ExportReportsView
+                  data={data}
+                  userRole={userRole}
+                  dossier={sericultureDossier}
+                  onSaveDossier={async (nextDossier) => {
+                    const res = await saveSericultureDossier(nextDossier);
+                    setSericultureDossier(res.dossier);
+                    return { ok: res.ok, error: res.error };
+                  }}
+                  onNotify={(type, message) => showNotice(type, message)}
+                />
               )}
 
               {activeTab === 'showcase' && userRole !== 'MEMBER' && (

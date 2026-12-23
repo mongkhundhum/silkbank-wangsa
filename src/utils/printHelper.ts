@@ -85,12 +85,13 @@ export function downloadPrintableElement(
     title: string;
     filename: string;
     pageSize?: 'A4' | '80mm';
+    orientation?: 'portrait' | 'landscape';
   }
 ): boolean {
   if (!element) return false;
 
   const clone = element.cloneNode(true) as HTMLElement;
-  clone.querySelectorAll('.no-print, script, iframe, object, embed').forEach((node) => node.remove());
+  clone.querySelectorAll('.no-print, .silk-khit-trim, script, iframe, object, embed').forEach((node) => node.remove());
 
   clone.querySelectorAll('*').forEach((node) => {
     for (const attr of Array.from(node.attributes)) {
@@ -122,9 +123,13 @@ export function downloadPrintableElement(
   const { links, cssText } = collectDocumentStyles();
   const safeCssText = cssText.replace(/<\/style/gi, '<\\/style');
   const isThermal = options.pageSize === '80mm';
+  const isLandscape = !isThermal && options.orientation === 'landscape';
   const pageRule = isThermal
     ? '@page { size: 80mm auto; margin: 4mm; }'
+    : isLandscape
+    ? '@page { size: A4 landscape; margin: 7mm; }'
     : '@page { size: A4 portrait; margin: 10mm; }';
+  const wrapWidth = isThermal ? '340px' : isLandscape ? '1140px' : '820px';
 
   const linkTags = links
     .map((href) => `<link rel="stylesheet" href="${escapeHtml(href)}" />`)
@@ -152,7 +157,7 @@ body {
   padding: 20px 12px 40px;
 }
 .standalone-toolbar {
-  max-width: ${isThermal ? '340px' : '820px'};
+  max-width: ${wrapWidth};
   margin: 0 auto 14px;
   background: #1B365D;
   color: #ffffff;
@@ -177,13 +182,81 @@ body {
   white-space: nowrap;
 }
 .standalone-sheet-wrap {
-  max-width: ${isThermal ? '340px' : '820px'};
+  max-width: ${wrapWidth};
   margin: 0 auto;
+  background: #ffffff;
+  box-shadow: 0 2px 16px rgba(0, 0, 0, 0.08);
+}
+.print-only-inline {
+  display: inline !important;
+}
+.print-only-block {
+  display: block !important;
+}
+.official-doc,
+.official-doc > div {
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  background: #ffffff !important;
+  color: #000000 !important;
+}
+.official-doc * {
+  color: #000000 !important;
+  box-shadow: none !important;
+}
+.official-doc table {
+  border-collapse: collapse !important;
+  border: 1px solid #000000 !important;
+  background: #ffffff !important;
+}
+.official-doc thead,
+.official-doc tbody,
+.official-doc tfoot,
+.official-doc tr {
+  background: #ffffff !important;
+}
+.official-doc th,
+.official-doc td {
+  border: 1px solid #000000 !important;
+  background: #ffffff !important;
+  color: #000000 !important;
+}
+.official-doc section,
+.official-doc .border-b,
+.official-doc .border-t {
+  border-color: #000000 !important;
+}
+.official-doc .rounded,
+.official-doc .rounded-lg,
+.official-doc .rounded-xl,
+.official-doc .rounded-2xl {
+  border-radius: 0 !important;
+}
+.official-doc .overflow-x-auto {
+  overflow: visible !important;
+}
+.official-doc .print-table-fit {
+  min-width: 0 !important;
+  width: 100% !important;
+  font-size: ${isLandscape ? '9.5px' : '11px'} !important;
+}
+.official-doc .print-table-fit th,
+.official-doc .print-table-fit td {
+  padding: ${isLandscape ? '3px 3px' : '4px 6px'} !important;
 }
 @media print {
-  .no-print, .standalone-toolbar { display: none !important; }
+  .no-print, .silk-khit-trim, .standalone-toolbar { display: none !important; }
+  .print-only-inline { display: inline !important; }
+  .print-only-block { display: block !important; }
   body { background: #ffffff !important; padding: 0 !important; margin: 0 !important; }
-  .standalone-sheet-wrap { max-width: none !important; margin: 0 !important; }
+  .standalone-sheet-wrap { max-width: none !important; margin: 0 !important; box-shadow: none !important; }
+  .print-a4, .print-a4-landscape { max-width: none !important; width: 100% !important; padding: 0 !important; border: none !important; border-radius: 0 !important; box-shadow: none !important; }
+  .official-doc, .official-doc > div { padding-left: 0 !important; padding-right: 0 !important; padding-top: 0 !important; }
+  .print-table-fit { min-width: 0 !important; width: 100% !important; table-layout: auto !important; font-size: ${isLandscape ? '9.5px' : '11px'} !important; }
+  .print-table-fit th, .print-table-fit td { padding: ${isLandscape ? '3px 3px' : '4px 6px'} !important; }
+  .print-page-break { break-before: page; page-break-before: always; }
+  .overflow-x-auto { overflow: visible !important; }
   * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
 }
   </style>

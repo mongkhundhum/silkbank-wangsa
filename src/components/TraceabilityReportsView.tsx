@@ -337,8 +337,7 @@ export const TraceabilityReportsView: React.FC<TraceabilityReportsViewProps> = (
       </section>
 
       {/* Official Printable A4 Summary Report for Department of Sericulture */}
-      <section className="print-a4 overflow-hidden rounded-2xl border border-[#E6DEC8] bg-white shadow-2xs">
-        <div className="silk-khit-trim" aria-hidden="true" />
+      <section className="print-a4 official-doc overflow-hidden rounded-2xl border border-[#E6DEC8] bg-white shadow-2xs print:rounded-none print:border-0 print:shadow-none">
         <div className="p-6 sm:p-8">
         <div className="flex items-center justify-between gap-4 border-b border-stone-300 pb-5">
           <div className="flex items-center gap-4">

@@ -32,7 +32,10 @@ export function formatKgAndKheed(kg: number): string {
 
 export function formatThaiDate(isoDate?: string): string {
   if (!isoDate) return '-';
-  const d = new Date(isoDate);
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim());
+  const d = isoMatch
+    ? new Date(Number(isoMatch[1]), Number(isoMatch[2]) - 1, Number(isoMatch[3]))
+    : new Date(isoDate);
   if (Number.isNaN(d.getTime())) return isoDate;
   return d.toLocaleDateString('th-TH', {
     year: 'numeric',

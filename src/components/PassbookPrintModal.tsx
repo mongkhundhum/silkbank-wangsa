@@ -184,9 +184,8 @@ export const PassbookPrintModal: React.FC<PassbookPrintModalProps> = ({
         <div className="bg-[#F2EDE2] p-4 sm:p-6 print:bg-white print:p-0">
           <div
             ref={sheetRef}
-            className="print-a4 mx-auto overflow-hidden rounded-xl border border-[#E6DEC8] bg-white shadow-sm print:rounded-none print:border-none print:shadow-none"
+            className="print-a4 official-doc mx-auto overflow-hidden rounded-xl border border-[#E6DEC8] bg-white shadow-sm print:rounded-none print:border-none print:shadow-none"
           >
-            <div className="silk-khit-trim" aria-hidden="true" />
             <div className="p-5 sm:p-8 space-y-5">
               {/* Official Header */}
               <div className="flex flex-wrap items-center justify-between gap-4 border-b border-stone-300 pb-4">

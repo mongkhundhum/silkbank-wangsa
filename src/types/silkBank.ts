@@ -242,4 +242,128 @@ export interface ShowcaseConfig {
   updatedAt?: string;
 }
 
+export interface DossierCashEntry {
+  id: string;
+  date: string; // YYYY-MM-DD
+  description: string;
+  received: number;
+  paid: number;
+}
 
+export interface DossierBankEntry {
+  id: string;
+  date: string; // YYYY-MM-DD
+  description: string;
+  deposit: number;
+  withdraw: number;
+  interest: number;
+}
+
+export interface DossierBankAccountInfo {
+  bankName: string;
+  accountType: string;
+  branch: string;
+  accountName: string;
+  accountNumber: string;
+}
+
+export interface DossierExpectedOutput {
+  productType: string;
+  expectedQty: number;
+  unit: string;
+  estimatedRevenue: number;
+}
+
+export interface DossierIncomeStatementExtra {
+  silkFabricCashSales: number;
+  otherInputCashSales: number;
+  loanInterestIncome: number;
+  depositInterestIncome: number;
+  otherIncome: number;
+  silkFabricPurchase: number;
+  otherInputPurchase: number;
+  dividendPaid: number;
+  otherExpenses: number;
+}
+
+export interface DossierBalanceSheetExtra {
+  otherInputInventoryValue: number;
+  silkFabricInventoryValue: number;
+  accruedLoanInterest: number;
+  nonCurrentAssets: number;
+  initialGrantCapital: number;
+  shareCapital: number;
+  entranceFees: number;
+  retainedEarnings: number;
+  accumulatedDepositInterest: number;
+  accountsPayable: number;
+  otherLoans: number;
+  nonCurrentLiabilities: number;
+}
+
+export interface DossierTrainingSummary {
+  conductedDate: string;
+  participantsCount: number;
+  details: string;
+  ruleRevisionNotes: string;
+  speakerName: string;
+  budgetReceived: number;
+  budgetSpent: number;
+  satisfactionLevel: string;
+}
+
+export interface DossierGovernanceSummary {
+  committeeList: string;
+  regulationsSummary: string;
+  lendingPolicySummary: string;
+}
+
+export interface DossierSubsidyItem {
+  id: string;
+  itemName: string;
+  quantity: number;
+  unit: string;
+  unitPrice: number;
+}
+
+export interface DossierProjectSummary {
+  successFactors: string;
+  obstacles: string;
+  solutions: string;
+  recommendations: string;
+}
+
+export interface DossierActivityPhoto {
+  id: string;
+  title: string;
+  caption: string;
+  imageUrl: string;
+}
+
+export interface SericultureDossier {
+  fiscalYearBe: number;
+  periodStartDate?: string; // YYYY-MM-DD
+  periodEndDate?: string; // YYYY-MM-DD
+  bankDisplayName?: string;
+  bankLocation?: string;
+  chairpersonName?: string;
+  centerName: string;
+  responsibleAgency: string;
+  projectOfficerName: string;
+  groupStatus: string;
+  submissionEmail: string;
+  bankAccount: DossierBankAccountInfo;
+  loanInterestRatePercent: number;
+  cashEntries: DossierCashEntry[];
+  bankEntries: DossierBankEntry[];
+  expectedOutputs: Record<string, DossierExpectedOutput>;
+  incomeStatementExtra: DossierIncomeStatementExtra;
+  balanceSheetExtra: DossierBalanceSheetExtra;
+  training: DossierTrainingSummary;
+  governance: DossierGovernanceSummary;
+  subsidyBudgetBaht: number;
+  subsidyItems: DossierSubsidyItem[];
+  projectSummary: DossierProjectSummary;
+  activityPhotos: DossierActivityPhoto[];
+  updatedAt?: string;
+}

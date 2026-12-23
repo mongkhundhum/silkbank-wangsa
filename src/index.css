@@ -204,10 +204,17 @@
     overflow: visible !important;
     display: block !important;
   }
-  .no-print {
+  .no-print,
+  .silk-khit-trim {
     display: none !important;
   }
   .print-only {
+    display: block !important;
+  }
+  .print-only-inline {
+    display: inline !important;
+  }
+  .print-only-block {
     display: block !important;
   }
   body.has-print-modal .app-print-background {
@@ -251,9 +258,93 @@
     width: 100% !important;
     max-width: 190mm !important;
     margin: 0 auto !important;
-    padding: 4mm !important;
+    padding: 0 !important;
     border: none !important;
+    border-radius: 0 !important;
     box-shadow: none !important;
+    background: #ffffff !important;
+    overflow: visible !important;
+  }
+  .print-a4-landscape {
+    width: 100% !important;
+    max-width: 281mm !important;
+    margin: 0 auto !important;
+    padding: 0 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    overflow: visible !important;
+  }
+  .official-doc,
+  .official-doc > div {
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+    padding-top: 0 !important;
+  }
+  .official-doc * {
+    color: #000000 !important;
+    box-shadow: none !important;
+  }
+  .official-doc table {
+    border-collapse: collapse !important;
+    border: 1px solid #000000 !important;
+    background: #ffffff !important;
+  }
+  .official-doc thead,
+  .official-doc tbody,
+  .official-doc tfoot,
+  .official-doc tr {
+    background: #ffffff !important;
+  }
+  .official-doc th,
+  .official-doc td {
+    border: 1px solid #000000 !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+  .official-doc section,
+  .official-doc .border-b,
+  .official-doc .border-t {
+    border-color: #000000 !important;
+  }
+  .official-doc .rounded,
+  .official-doc .rounded-lg,
+  .official-doc .rounded-xl,
+  .official-doc .rounded-2xl {
+    border-radius: 0 !important;
+  }
+  .print-a4 .overflow-x-auto,
+  .print-a4-landscape .overflow-x-auto {
+    overflow: visible !important;
+  }
+  .print-table-fit {
+    min-width: 0 !important;
+    width: 100% !important;
+  }
+  .print-a4-landscape .print-table-fit {
+    font-size: 9.5px !important;
+  }
+  .print-a4-landscape .print-table-fit th,
+  .print-a4-landscape .print-table-fit td {
+    padding: 3px 3px !important;
+  }
+  .print-a4 .print-table-fit th,
+  .print-a4 .print-table-fit td {
+    padding: 4px 5px !important;
+  }
+  .print-break-inside-avoid {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .print-page-break {
+    break-before: page;
+    page-break-before: always;
   }
   .id-card-cr80 {
     width: 85.6mm !important;
@@ -261,5 +352,15 @@
     page-break-inside: avoid;
     break-inside: avoid;
   }
+}
+
+@page landscape-a4 {
+  size: A4 landscape;
+  margin: 7mm;
+}
+
+@page portrait-a4 {
+  size: A4 portrait;
+  margin: 10mm;
 }
 
