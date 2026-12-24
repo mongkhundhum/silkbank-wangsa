@@ -146,3 +146,54 @@ export async function compressBoothPhotoFile(file: File): Promise<string> {
   throw new Error('ไม่สามารถบีบอัดรูปภาพให้พอดีสำหรับบันทึกได้ กรุณาลองเลือกรูปอื่น');
 }
 
+const MAX_OCR_IMAGE_CHARS = 2_600_000;
+
+/**
+ * Prepares an uploaded/captured Thai National ID card image at high clarity
+ * for OCR text extraction (not saved to database or Google Sheets).
+ */
+export async function prepareIdCardImageForOcr(file: File): Promise<string> {
+  if (!file.type.startsWith('image/')) {
+    throw new Error('กรุณาเลือกไฟล์รูปภาพเท่านั้น (JPG, PNG, WEBP)');
+  }
+  if (file.size > MAX_RAW_FILE_BYTES) {
+    throw new Error('ไฟล์รูปภาพมีขนาดใหญ่เกิน 15 MB');
+  }
+
+  const img = await loadImageElement(file);
+
+  const presets: Array<{ maxW: number; maxH: number; quality: number }> = [
+    { maxW: 1600, maxH: 1200, quality: 0.88 },
+    { maxW: 1400, maxH: 1050, quality: 0.84 },
+    { maxW: 1200, maxH: 900, quality: 0.8 },
+    { maxW: 1024, maxH: 768, quality: 0.74 },
+  ];
+
+  for (const preset of presets) {
+    const dataUrl = renderScaledJpeg(
+      img,
+      preset.maxW,
+      preset.maxH,
+      preset.quality
+    );
+    if (dataUrl.length <= MAX_OCR_IMAGE_CHARS) {
+      return dataUrl;
+    }
+  }
+
+  throw new Error('ไฟล์รูปภาพมีขนาดใหญ่เกินไป กรุณาลองถ่ายภาพใหม่ใกล้ขึ้น');
+}
+
+/**
+ * Checks the official Thai 13-digit citizen ID check digit (mod 11).
+ */
+export function isValidThaiNationalId(raw: string): boolean {
+  const id = raw.replace(/\D/g, '');
+  if (!/^\d{13}$/.test(id)) return false;
+  let sum = 0;
+  for (let i = 0; i < 12; i += 1) {
+    sum += Number(id[i]) * (13 - i);
+  }
+  const checkDigit = (11 - (sum % 11)) % 10;
+  return checkDigit === Number(id[12]);
+}

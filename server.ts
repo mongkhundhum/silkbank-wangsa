@@ -6,6 +6,7 @@ import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
+import { GoogleGenAI } from '@google/genai';
 
 dotenv.config();
 
@@ -15,6 +16,36 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT) || 3000;
 const GAS_URL_REGEX =
   /^https:\/\/script\.google\.com\/(?:a\/macros\/[^/\s]+\/|macros\/)s\/[A-Za-z0-9_-]+\/exec(\?.*)?$/;
+
+let geminiClient: GoogleGenAI | null = null;
+function getGeminiClient(): GoogleGenAI | null {
+  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+    return null;
+  }
+  if (!geminiClient) {
+    geminiClient = new GoogleGenAI({
+      apiKey,
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    });
+  }
+  return geminiClient;
+}
+
+function isValidThaiNationalIdChecksum(id13: string): boolean {
+  if (!/^\d{13}$/.test(id13)) return false;
+  let sum = 0;
+  for (let i = 0; i < 12; i += 1) {
+    sum += Number(id13[i]) * (13 - i);
+  }
+  const checkDigit = (11 - (sum % 11)) % 10;
+  return checkDigit === Number(id13[12]);
+}
+
+function cleanOcrText(val: unknown, maxLen = 160): string {
+  if (typeof val !== 'string') return '';
+  return val.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, maxLen);
+}
 
 function parseGasJsonResponse<T = Record<string, unknown>>(
   text: string
@@ -2578,6 +2609,200 @@ async function startServer() {
       });
     }
   });
+
+  // Committee-only Thai National ID Card OCR (stateless: store:false, never persisted)
+  app.post(
+    '/api/members/parse-id-card',
+    requireAuth(['COMMITTEE']),
+    async (req: AuthenticatedRequest, res: Response) => {
+      const clientIp =
+        (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() ||
+        req.ip ||
+        'unknown';
+      if (!checkRateLimit(`id-ocr:${req.authUser!.sub}:${clientIp}`, 30, 5 * 60 * 1000)) {
+        return res.status(429).json({
+          ok: false,
+          error: 'สแกนบัตรบ่อยเกินไปชั่วคราว กรุณารอสักครู่แล้วลองใหม่',
+        });
+      }
+
+      const rawDataUrl =
+        typeof req.body?.imageDataUrl === 'string'
+          ? req.body.imageDataUrl.trim()
+          : '';
+      const match = rawDataUrl.match(
+        /^data:(image\/(?:jpeg|jpg|png|webp));base64,([A-Za-z0-9+/=]+)$/i
+      );
+      if (!match) {
+        return res.status(400).json({
+          ok: false,
+          error: 'รูปแบบรูปภาพไม่ถูกต้อง กรุณาใช้ไฟล์ JPG, PNG หรือ WEBP',
+        });
+      }
+      if (rawDataUrl.length > 4_000_000) {
+        return res.status(400).json({
+          ok: false,
+          error: 'ไฟล์รูปภาพมีขนาดใหญ่เกินกำหนด กรุณาถ่ายหรือเลือกรูปที่เล็กลง',
+        });
+      }
+
+      const ai = getGeminiClient();
+      if (!ai) {
+        return res.status(503).json({
+          ok: false,
+          error:
+            'ยังไม่ได้ตั้งค่า GEMINI_API_KEY บนเซิร์ฟเวอร์ กรุณาตรวจสอบใน Settings > Secrets',
+        });
+      }
+
+      const normalizedMime =
+        match[1].toLowerCase() === 'image/jpg'
+          ? 'image/jpeg'
+          : match[1].toLowerCase();
+      const base64Data = match[2];
+
+      try {
+        const interaction = await ai.interactions.create({
+          model: 'gemini-helium',
+          store: false,
+          system_instruction:
+            'คุณคือระบบอ่านข้อมูลจากภาพบัตรประจำตัวประชาชนไทยอย่างแม่นยำ อ่านเฉพาะข้อความภาษาไทยและตัวเลขที่ปรากฏชัดเจนบนบัตรเท่านั้น ห้ามคาดเดาหรือแต่งข้อมูลที่อ่านไม่เห็น หากภาพไม่ใช่บัตรประชาชนไทยให้ตั้ง isThaiIdCard เป็น false หากช่องใดไม่ชัดเจนหรือไม่มีบนบัตรให้คืนค่าสตริงว่าง "" แยกคำนำหน้า (เช่น นาย, นาง, นางสาว, เด็กชาย, เด็กหญิง) ออกจากชื่อและนามสกุล เลขประจำตัวประชาชนให้คืนเป็นตัวเลข 13 หลักติดกันไม่มีขีด ที่อยู่ให้แยกเป็น village (บ้านเลขที่ หมู่ ซอย ถนน), subDistrict (ต.หรือแขวง), district (อ.หรือเขต), province (จ.หรือกรุงเทพมหานคร), postalCode (รหัสไปรษณีย์ถ้ามีบนบัตร)',
+          input: [
+            {
+              type: 'image',
+              mime_type: normalizedMime,
+              data: base64Data,
+            },
+            {
+              type: 'text',
+              text: 'กรุณาอ่านข้อมูลภาษาไทยจากบัตรประชาชนนี้: คำนำหน้า ชื่อ นามสกุล เลขประจำตัวประชาชน 13 หลัก และที่อยู่',
+            },
+          ],
+          generation_config: {
+            thinking_level: 'low',
+          },
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: {
+              type: 'object',
+              properties: {
+                isThaiIdCard: { type: 'boolean' },
+                prefix: { type: 'string' },
+                firstName: { type: 'string' },
+                lastName: { type: 'string' },
+                nationalId: { type: 'string' },
+                village: { type: 'string' },
+                subDistrict: { type: 'string' },
+                district: { type: 'string' },
+                province: { type: 'string' },
+                postalCode: { type: 'string' },
+                note: { type: 'string' },
+              },
+              required: [
+                'isThaiIdCard',
+                'prefix',
+                'firstName',
+                'lastName',
+                'nationalId',
+                'village',
+                'subDistrict',
+                'district',
+                'province',
+                'postalCode',
+                'note',
+              ],
+            },
+          },
+        });
+
+        const rawText = (interaction.output_text || '').trim();
+        if (!rawText) {
+          return res.status(502).json({
+            ok: false,
+            error: 'ไม่สามารถอ่านข้อมูลจากภาพได้ กรุณาถ่ายภาพใหม่ให้ชัดเจนขึ้น',
+          });
+        }
+
+        let parsed: Record<string, unknown>;
+        try {
+          parsed = JSON.parse(rawText) as Record<string, unknown>;
+        } catch {
+          return res.status(502).json({
+            ok: false,
+            error: 'รูปแบบข้อมูลที่อ่านได้ไม่สมบูรณ์ กรุณาลองใหม่อีกครั้ง',
+          });
+        }
+
+        const isThaiIdCard = Boolean(parsed.isThaiIdCard);
+        const prefix = cleanOcrText(parsed.prefix, 40);
+        const firstName = cleanOcrText(parsed.firstName, 100);
+        const lastName = cleanOcrText(parsed.lastName, 100);
+        const nationalId = cleanOcrText(parsed.nationalId, 30)
+          .replace(/\D/g, '')
+          .slice(0, 13);
+        const village = cleanOcrText(parsed.village, 180);
+        const subDistrict = cleanOcrText(parsed.subDistrict, 100);
+        const district = cleanOcrText(parsed.district, 100);
+        const province = cleanOcrText(parsed.province, 100);
+        const postalCode = cleanOcrText(parsed.postalCode, 10)
+          .replace(/\D/g, '')
+          .slice(0, 5);
+        const note = cleanOcrText(parsed.note, 220);
+
+        const fullName = [
+          `${prefix}${firstName}`.trim(),
+          lastName,
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .trim();
+
+        return res.json({
+          ok: true,
+          data: {
+            isThaiIdCard,
+            prefix,
+            firstName,
+            lastName,
+            fullName,
+            nationalId,
+            nationalIdValidChecksum:
+              nationalId.length === 13
+                ? isValidThaiNationalIdChecksum(nationalId)
+                : false,
+            village,
+            subDistrict,
+            district,
+            province,
+            postalCode,
+            note,
+          },
+        });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : '';
+        if (/API_KEY_INVALID|PERMISSION_DENIED|403|401/i.test(msg)) {
+          return res.status(502).json({
+            ok: false,
+            error:
+              'ไม่สามารถใช้งานบริการอ่านบัตรได้ กรุณาตรวจสอบ GEMINI_API_KEY ใน Settings > Secrets',
+          });
+        }
+        if (/RESOURCE_EXHAUSTED|429|quota/i.test(msg)) {
+          return res.status(429).json({
+            ok: false,
+            error:
+              'เกินโควต้าการใช้งานชั่วคราว กรุณารอสักครู่แล้วลองใหม่อีกครั้ง',
+          });
+        }
+        return res.status(502).json({
+          ok: false,
+          error:
+            'อ่านข้อมูลจากภาพบัตรประชาชนไม่สำเร็จ กรุณาลองถ่ายภาพที่คมชัดและไม่มีแสงสะท้อน',
+        });
+      }
+    }
+  );
 
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');

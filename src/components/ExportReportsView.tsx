@@ -3,7 +3,6 @@ import {
   BookOpenCheck,
   Download,
   FileSpreadsheet,
-  FileText,
   Printer,
 } from 'lucide-react';
 import {
@@ -38,7 +37,7 @@ interface ExportReportsViewProps {
   onNotify: (type: 'success' | 'warning' | 'error', message: string) => void;
 }
 
-type ReportsWorkspaceTab = 'OVERVIEW' | 'LEDGER' | 'ANNUAL_REPORT';
+type ReportsWorkspaceTab = 'OVERVIEW' | 'LEDGER';
 
 export const ExportReportsView: React.FC<ExportReportsViewProps> = ({
   data,
@@ -104,20 +103,6 @@ export const ExportReportsView: React.FC<ExportReportsViewProps> = ({
           >
             <BookOpenCheck className="h-3.5 w-3.5" />
             <span>สมุดบัญชี & งบการเงิน (7 แบบฟอร์ม)</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={workspaceTab === 'ANNUAL_REPORT'}
-            onClick={() => setWorkspaceTab('ANNUAL_REPORT')}
-            className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all whitespace-nowrap shrink-0 ${
-              workspaceTab === 'ANNUAL_REPORT'
-                ? 'bg-[#1B365D] text-white shadow-xs'
-                : 'text-stone-700 hover:bg-white/70 hover:text-[#1B365D]'
-            }`}
-          >
-            <FileText className="h-3.5 w-3.5" />
-            <span>แบบรายงานประจำปี (กรมหม่อนไหม)</span>
           </button>
         </div>
       </div>
@@ -303,7 +288,7 @@ export const ExportReportsView: React.FC<ExportReportsViewProps> = ({
         </div>
       ) : (
         <SericultureDossierView
-          mode={workspaceTab}
+          mode="LEDGER"
           data={data}
           userRole={userRole}
           dossier={dossier}

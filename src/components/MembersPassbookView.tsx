@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   BookOpen,
   Camera,
   Check,
@@ -8,10 +9,13 @@ import {
   Edit2,
   Eye,
   EyeOff,
+  IdCard,
   KeyRound,
+  Loader2,
   Printer,
   Search,
   Trash2,
+  Upload,
   User as UserIcon,
   UserPlus,
   X,
@@ -29,8 +33,11 @@ import {
 } from '../utils/analytics';
 import {
   compressMemberPhotoFile,
+  isValidThaiNationalId,
+  prepareIdCardImageForOcr,
   sanitizeMemberPhotoUrl,
 } from '../utils/imageHelper';
+import { parseThaiIdCardImage } from '../services/memberOcrService';
 import { generateNextMemberCode } from '../utils/offlineSyncQueue';
 
 interface MembersPassbookViewProps {
@@ -106,7 +113,9 @@ export const MembersPassbookView: React.FC<MembersPassbookViewProps> = ({
   );
 
   // New Member Form State
-  const [fullName, setFullName] = useState('');
+  const [namePrefix, setNamePrefix] = useState('');
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
   const [nationalId, setNationalId] = useState('');
   const [phone, setPhone] = useState('');
   const [village, setVillage] = useState(bp.address);
@@ -125,6 +134,11 @@ export const MembersPassbookView: React.FC<MembersPassbookViewProps> = ({
   const [addFormError, setAddFormError] = useState<string | null>(null);
   const [photoUploadError, setPhotoUploadError] = useState<string | null>(null);
   const [isCompressingPhoto, setIsCompressingPhoto] = useState(false);
+  const [isScanningIdCard, setIsScanningIdCard] = useState(false);
+  const [idCardOcrMessage, setIdCardOcrMessage] = useState<{
+    type: 'success' | 'warning' | 'error';
+    text: string;
+  } | null>(null);
 
   // Edit Member Modal State
   const [editingMember, setEditingMember] = useState<Member | null>(null);
@@ -146,6 +160,14 @@ export const MembersPassbookView: React.FC<MembersPassbookViewProps> = ({
     setNewLoginPassword('');
     setCreateLoginNow(false);
     setAddFormError(null);
+    setIdCardOcrMessage(null);
+    setNamePrefix('');
+    setFirstName('');
+    setLastName('');
+    setNationalId('');
+    setPhone('');
+    setNewMemberPhotoUrl(undefined);
+    setPhotoUploadError(null);
     setVillage(bp.address);
     setSubDistrict(bp.subDistrict);
     setDistrict(bp.district);
@@ -304,10 +326,21 @@ export const MembersPassbookView: React.FC<MembersPassbookViewProps> = ({
     );
   }, [activeMember, data.lots, data.transactions]);
 
+  const combinedNewFullName = useMemo(() => {
+    const p = namePrefix.trim();
+    const f = firstName.trim();
+    const l = lastName.trim();
+    const head = p && f ? (p.endsWith('.') ? `${p}${f}` : `${p}${f}`) : `${p}${f}`;
+    return [head.trim(), l].filter(Boolean).join(' ').trim();
+  }, [namePrefix, firstName, lastName]);
+
   const handleCreateMember = (e: React.FormEvent) => {
     e.preventDefault();
     setAddFormError(null);
-    if (!fullName.trim()) return;
+    if (!combinedNewFullName) {
+      setAddFormError('กรุณากรอกชื่อหรือชื่อกลุ่มทอผ้า');
+      return;
+    }
 
     const cleanLoginUser = newLoginUsername.trim().toLowerCase();
     if (createLoginNow) {
@@ -322,11 +355,12 @@ export const MembersPassbookView: React.FC<MembersPassbookViewProps> = ({
     }
 
     const nextCode = generateNextMemberCode(data.members);
+    const cleanNid = nationalId.replace(/\D/g, '').slice(0, 13);
     const newMember: Member = {
       id: `mem-${Date.now()}`,
       memberCode: nextCode,
-      fullName: fullName.trim(),
-      nationalId: nationalId.trim() || '0000000000000',
+      fullName: combinedNewFullName,
+      nationalId: cleanNid || '0000000000000',
       phone: phone.trim() || '-',
       village,
       subDistrict,
@@ -346,11 +380,14 @@ export const MembersPassbookView: React.FC<MembersPassbookViewProps> = ({
         : undefined
     );
     setSelectedMemberId(newMember.id);
-    setFullName('');
+    setNamePrefix('');
+    setFirstName('');
+    setLastName('');
     setNationalId('');
     setPhone('');
     setNewMemberPhotoUrl(undefined);
     setPhotoUploadError(null);
+    setIdCardOcrMessage(null);
     setCreateLoginNow(false);
     setNewLoginUsername('');
     setNewLoginPassword('');
@@ -416,6 +453,98 @@ export const MembersPassbookView: React.FC<MembersPassbookViewProps> = ({
       );
     } finally {
       setIsCompressingPhoto(false);
+    }
+  };
+
+  const handleScanIdCardFile = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setIdCardOcrMessage(null);
+    setIsScanningIdCard(true);
+    try {
+      const dataUrl = await prepareIdCardImageForOcr(file);
+      const parsed = await parseThaiIdCardImage(dataUrl);
+
+      if (!parsed.isThaiIdCard) {
+        setIdCardOcrMessage({
+          type: 'warning',
+          text:
+            parsed.note ||
+            'ภาพนี้ดูไม่เหมือนบัตรประจำตัวประชาชนไทย กรุณาลองถ่ายใหม่ให้เห็นเต็มใบและชัดเจน',
+        });
+        return;
+      }
+
+      const filledFields: string[] = [];
+      if (parsed.prefix) {
+        setNamePrefix(parsed.prefix);
+        filledFields.push('คำนำหน้า');
+      }
+      if (parsed.firstName) {
+        setFirstName(parsed.firstName);
+        filledFields.push('ชื่อ');
+      }
+      if (parsed.lastName) {
+        setLastName(parsed.lastName);
+        filledFields.push('นามสกุล');
+      }
+      if (parsed.nationalId) {
+        setNationalId(parsed.nationalId);
+        filledFields.push('เลขบัตร');
+      }
+      if (parsed.village) {
+        setVillage(parsed.village);
+        filledFields.push('บ้านเลขที่/หมู่');
+      }
+      if (parsed.subDistrict) {
+        setSubDistrict(parsed.subDistrict);
+        filledFields.push('ตำบล');
+      }
+      if (parsed.district) {
+        setDistrict(parsed.district);
+        filledFields.push('อำเภอ');
+      }
+      if (parsed.province) {
+        setProvince(parsed.province);
+        filledFields.push('จังหวัด');
+      }
+      if (parsed.postalCode) {
+        setPostalCode(parsed.postalCode);
+        filledFields.push('รหัสไปรษณีย์');
+      }
+
+      if (filledFields.length === 0) {
+        setIdCardOcrMessage({
+          type: 'warning',
+          text: 'ไม่พบข้อความที่ชัดเจนบนบัตร กรุณาถ่ายภาพใหม่ให้สว่างและไม่มีแสงสะท้อน',
+        });
+        return;
+      }
+
+      if (parsed.nationalId && parsed.nationalId.length === 13 && !parsed.nationalIdValidChecksum) {
+        setIdCardOcrMessage({
+          type: 'warning',
+          text: `อ่านข้อมูลสำเร็จ (${filledFields.join(', ')}) แต่เลขบัตรประชาชน 13 หลักไม่ตรงสูตรตรวจสอบ กรุณาตรวจทานตัวเลขก่อนบันทึก`,
+        });
+      } else {
+        setIdCardOcrMessage({
+          type: 'success',
+          text: `อ่านข้อมูลสำเร็จ (${filledFields.join(', ')}) กรุณาตรวจสอบความถูกต้องก่อนกดบันทึก${parsed.note ? ` · ${parsed.note}` : ''}`,
+        });
+      }
+    } catch (err) {
+      setIdCardOcrMessage({
+        type: 'error',
+        text:
+          err instanceof Error
+            ? err.message
+            : 'ไม่สามารถอ่านข้อมูลจากภาพบัตรประชาชนได้',
+      });
+    } finally {
+      setIsScanningIdCard(false);
     }
   };
 
@@ -924,6 +1053,80 @@ export const MembersPassbookView: React.FC<MembersPassbookViewProps> = ({
               </button>
             </div>
             <form onSubmit={handleCreateMember} className="mt-4 space-y-3">
+              {/* Thai ID Card OCR Auto-Fill Box */}
+              <div className="rounded-2xl border border-[#D4B98C] bg-[#FCF9F2] p-3.5">
+                <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-start gap-2.5">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#1B365D] text-[#F4D58D]">
+                      <IdCard className="h-4.5 w-4.5" />
+                    </div>
+                    <div className="text-xs">
+                      <p className="font-semibold text-[#1B365D]">
+                        อ่านข้อมูลจากภาพบัตรประชาชนอัตโนมัติ
+                      </p>
+                      <p className="text-[11px] text-stone-600">
+                        ดึงคำนำหน้า ชื่อ นามสกุล เลขบัตร และที่อยู่มาเติมลงฟอร์มทันที (ไม่เก็บรูปบัตรไว้ในระบบ)
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    <label
+                      className={`inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[#1B365D] px-2.5 py-1.5 text-[11px] font-medium text-white hover:bg-[#142947] ${
+                        isScanningIdCard ? 'opacity-60 pointer-events-none' : ''
+                      }`}
+                    >
+                      {isScanningIdCard ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin text-[#F4D58D]" />
+                      ) : (
+                        <Camera className="h-3.5 w-3.5 text-[#F4D58D]" />
+                      )}
+                      <span>{isScanningIdCard ? 'กำลังอ่าน...' : 'ถ่ายรูปบัตร'}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        capture="environment"
+                        disabled={isScanningIdCard}
+                        onChange={handleScanIdCardFile}
+                        className="hidden"
+                      />
+                    </label>
+                    <label
+                      className={`inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#D9CEB8] bg-white px-2.5 py-1.5 text-[11px] font-medium text-[#1B365D] hover:bg-stone-50 ${
+                        isScanningIdCard ? 'opacity-60 pointer-events-none' : ''
+                      }`}
+                    >
+                      <Upload className="h-3.5 w-3.5 text-[#B87A14]" />
+                      <span>เลือกไฟล์ภาพ</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        disabled={isScanningIdCard}
+                        onChange={handleScanIdCardFile}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+                </div>
+                {idCardOcrMessage && (
+                  <div
+                    className={`mt-2.5 flex items-start gap-2 rounded-xl border px-3 py-2 text-[11px] leading-relaxed ${
+                      idCardOcrMessage.type === 'success'
+                        ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                        : idCardOcrMessage.type === 'warning'
+                        ? 'border-amber-200 bg-amber-50 text-amber-900'
+                        : 'border-rose-200 bg-rose-50 text-rose-800'
+                    }`}
+                  >
+                    {idCardOcrMessage.type === 'success' ? (
+                      <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-700" />
+                    ) : (
+                      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    )}
+                    <span>{idCardOcrMessage.text}</span>
+                  </div>
+                )}
+              </div>
+
               <div className="flex items-center gap-3 rounded-2xl border border-[#E6DEC8] bg-[#FCF9F2] p-3">
                 <div className="h-16 w-14 shrink-0 overflow-hidden rounded-xl border border-[#D4B98C] bg-white flex items-center justify-center">
                   {newMemberPhotoUrl ? (
@@ -966,19 +1169,63 @@ export const MembersPassbookView: React.FC<MembersPassbookViewProps> = ({
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-medium text-stone-700">
-                  ชื่อ-นามสกุล หรือ ชื่อกลุ่มทอผ้า
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  placeholder="เช่น นางสมพร ใจดี"
-                  className="mt-1 min-h-[40px] w-full rounded-xl border border-stone-300 px-3 text-sm"
-                />
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-12">
+                <div className="sm:col-span-3">
+                  <label className="block text-xs font-medium text-stone-700">
+                    คำนำหน้า
+                  </label>
+                  <input
+                    type="text"
+                    list="thai-name-prefixes"
+                    value={namePrefix}
+                    onChange={(e) => setNamePrefix(e.target.value)}
+                    placeholder="นาง / นาย"
+                    className="mt-1 min-h-[40px] w-full rounded-xl border border-stone-300 px-2.5 text-sm"
+                  />
+                  <datalist id="thai-name-prefixes">
+                    <option value="นาย" />
+                    <option value="นาง" />
+                    <option value="นางสาว" />
+                    <option value="เด็กชาย" />
+                    <option value="เด็กหญิง" />
+                    <option value="กลุ่มทอผ้า" />
+                  </datalist>
+                </div>
+                <div className="sm:col-span-4">
+                  <label className="block text-xs font-medium text-stone-700">
+                    ชื่อ / ชื่อกลุ่ม
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={firstName}
+                    onChange={(e) => setFirstName(e.target.value)}
+                    placeholder="สมพร"
+                    className="mt-1 min-h-[40px] w-full rounded-xl border border-stone-300 px-2.5 text-sm"
+                  />
+                </div>
+                <div className="sm:col-span-5">
+                  <label className="block text-xs font-medium text-stone-700">
+                    นามสกุล
+                  </label>
+                  <input
+                    type="text"
+                    value={lastName}
+                    onChange={(e) => setLastName(e.target.value)}
+                    placeholder="ใจดี"
+                    className="mt-1 min-h-[40px] w-full rounded-xl border border-stone-300 px-2.5 text-sm"
+                  />
+                </div>
               </div>
+              {combinedNewFullName && (
+                <p className="-mt-1 text-[11px] text-stone-500">
+                  ชื่อที่จะบันทึกในระบบ:{' '}
+                  <span className="font-medium text-[#1B365D]">
+                    {combinedNewFullName}
+                  </span>
+                </p>
+              )}
+
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block text-xs font-medium text-stone-700">
@@ -986,12 +1233,28 @@ export const MembersPassbookView: React.FC<MembersPassbookViewProps> = ({
                   </label>
                   <input
                     type="text"
+                    inputMode="numeric"
                     maxLength={13}
                     value={nationalId}
-                    onChange={(e) => setNationalId(e.target.value)}
+                    onChange={(e) =>
+                      setNationalId(e.target.value.replace(/\D/g, '').slice(0, 13))
+                    }
                     placeholder="3410100xxxxxx"
                     className="mt-1 min-h-[40px] w-full rounded-lg border border-stone-300 px-3 font-mono text-sm"
                   />
+                  {nationalId.length === 13 && (
+                    <p
+                      className={`mt-1 text-[10px] ${
+                        isValidThaiNationalId(nationalId)
+                          ? 'text-emerald-700'
+                          : 'text-amber-700'
+                      }`}
+                    >
+                      {isValidThaiNationalId(nationalId)
+                        ? 'เลขบัตร 13 หลักถูกต้องตามรูปแบบ'
+                        : 'เลขบัตรไม่ตรงสูตรตรวจสอบ กรุณาตรวจทานตัวเลขอีกครั้ง'}
+                    </p>
+                  )}
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-stone-700">

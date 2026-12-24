@@ -275,16 +275,6 @@ export function exportMemberPassbookExcel(
   XLSX.writeFile(wb, `สมุดบัญชี_${member.memberCode}_${todayStr}.xlsx`);
 }
 
-function splitMemberAddress(raw: string): { houseNo: string; moo: string } {
-  const s = (raw || '').trim();
-  if (!s) return { houseNo: '-', moo: '-' };
-  const match = s.match(/^(.*?)\s*(?:หมู่ที่|หมู่|ม\.)\s*(\d+.*)$/);
-  if (match) {
-    return { houseNo: match[1].trim() || '-', moo: match[2].trim() || '-' };
-  }
-  return { houseNo: s, moo: '-' };
-}
-
 export function exportOfficialDossierExcel(
   data: SilkBankData,
   dossier: SericultureDossier,
@@ -691,85 +681,6 @@ export function exportOfficialDossierExcel(
   ];
   ws7['!cols'] = [{ wch: 46 }, { wch: 16 }, { wch: 16 }, { wch: 28 }];
   XLSX.utils.book_append_sheet(wb, ws7, '7_งบฐานะการเงิน_งบดุล');
-
-  // Sheet 8: แบบรายงานผลการดำเนินงานประจำปี (pp. 188–191 — แนวตั้ง)
-  const reportRows: unknown[][] = [
-    [`แบบรายงานผลการดำเนินงาน โครงการธนาคารหม่อนไหม ประจำปีงบประมาณ พ.ศ. ${fiscalYearBe}`],
-    [`จังหวัด ${bp.province} · โดย ${dossier.centerName} กรมหม่อนไหม`],
-    [],
-    [`สรุปรายงานผลการดำเนินงานโครงการธนาคารหม่อนไหม ประจำปีงบประมาณ พ.ศ. ${fiscalYearBe}`],
-    ['1. รายละเอียดกลุ่ม'],
-    ['1.1 สถานที่ดำเนินการ', effectiveBankLocation],
-    ['1.2 สถานะกลุ่ม (เช่น สหกรณ์, วิสาหกิจชุมชน เป็นต้น)', dossier.groupStatus],
-    ['1.3 จำนวนสมาชิก (ราย)', data.members.length],
-    ['รายชื่อดังตารางนี้'],
-    ['ที่', 'ชื่อ-สกุล', 'หมายเลขบัตรประจำตัวประชาชน', 'ที่อยู่', '', '', '', '', 'เบอร์โทรศัพท์'],
-    ['', '', '', 'เลขที่', 'หมู่', 'ตำบล', 'อำเภอ', 'จังหวัด', ''],
-    ...data.members.map((m, idx) => {
-      const { houseNo, moo } = splitMemberAddress(m.village);
-      return [
-        idx + 1,
-        m.fullName,
-        m.nationalId,
-        houseNo,
-        moo,
-        m.subDistrict,
-        m.district,
-        m.province || bp.province,
-        m.phone,
-      ];
-    }),
-    [],
-    ['2. การดำเนินงานรายกิจกรรม'],
-    ['ส่งเสริมการดำเนินงานธนาคารหม่อนไหม'],
-    ['2.1 ฝึกอบรมหลักสูตร การบริหารจัดการธนาคารหม่อนไหม (จำนวน 2 วัน)'],
-    ['ชื่อธนาคาร', 'วันเดือนปีที่ดำเนินการ', 'จำนวนผู้เข้าร่วม (ราย)', 'ประเด็นและข้อสรุปของการฝึกอบรม'],
-    [
-      effectiveBankName,
-      dossier.training.conductedDate || '-',
-      dossier.training.participantsCount,
-      `1. รายละเอียดการฝึกอบรม: ${dossier.training.details || '-'} | 2. รายละเอียดการทบทวนหรือแก้ไข หลักเกณฑ์ วิธีการดำเนินงาน: ${dossier.training.ruleRevisionNotes || '-'} | 3. วิทยากร: ${dossier.training.speakerName || '-'} | 4. งบประมาณที่ได้รับ/งบประมาณที่เบิกจ่าย: ${dossier.training.budgetReceived}/${dossier.training.budgetSpent} บาท | 5. ระดับความพึงพอใจของผู้เข้ารับการฝึกอบรม: ${dossier.training.satisfactionLevel || '-'}`,
-    ],
-    [],
-    ['2.2 ผลการดำเนินงานด้านการบริหารจัดการธนาคารหม่อนไหม'],
-    ['รายการ', 'การบริหารจัดการ (ระบุรายละเอียด)'],
-    ['1. การบริหารจัดการคณะกรรมการ', `1. คณะกรรมการบริหารธนาคารหม่อนไหม: ${dossier.governance.committeeList || '-'} | 2. ระเบียบการบริหารโครงการธนาคาร: ${dossier.governance.regulationsSummary || '-'}`],
-    ['2. การจัดการเงินกองทุน/บัญชีธนาคาร', `1. สถานะเงินทุนหมุนเวียนในธนาคารเป็นเงินสด (บาท): ${cash.endingBalance.toFixed(2)} | 2. ชื่อบัญชีธนาคาร: ${dossier.bankAccount.accountName || '-'} | 3. หมายเลขบัญชี: ${dossier.bankAccount.accountNumber || '-'}`],
-    ['3. การให้บริการ/ระบบการจัดการปัจจัยการผลิตด้านหม่อนไหม (การกระจายปัจจัยการผลิตด้านหม่อนไหม/แลกเปลี่ยน/จำหน่าย/ให้ยืม/ส่งคืน/กำหนดรูปแบบการชำระพร้อมอัตรา)', `1. ผลการยืม-คืน ปัจจัยการผลิต (ถ้ามี): ${dossier.governance.lendingPolicySummary || '-'}`],
-    [],
-    ['2.3 การสนับสนุนปัจจัยการผลิตเพื่อหมุนเวียนวัตถุดิบในการผลิตหม่อนไหม (งบอุดหนุน)'],
-    ['งบประมาณที่ได้รับ (บาท)', 'รายละเอียดปัจจัยการผลิตที่จัดซื้อ'],
-    [
-      dossier.subsidyBudgetBaht,
-      dossier.subsidyItems.length > 0
-        ? dossier.subsidyItems
-            .map((it, idx) => `${idx + 1}. ${it.itemName} (${it.quantity} ${it.unit} x ${it.unitPrice} บาท)`)
-            .join(' | ')
-        : '-',
-    ],
-    ['หมายเหตุ : ระบุประเภทปัจจัยการผลิต ปริมาณที่จัดซื้อ และราคาต่อหน่วย'],
-    [],
-    ['3. การบริหารโครงการ'],
-    ['3.1 ปัจจัยสู่ความสำเร็จในการดำเนินงานโครงการ', dossier.projectSummary.successFactors || '-'],
-    ['3.2 ปัญหาอุปสรรคในการดำเนินงานโครงการ', dossier.projectSummary.obstacles || '-'],
-    ['3.3 แนวทางการแก้ไขปัญหาอุปสรรค', dossier.projectSummary.solutions || '-'],
-    ['3.4 ข้อเสนอแนะการดำเนินงานโครงการ', dossier.projectSummary.recommendations || '-'],
-    [],
-    ['4. ภาพกิจกรรมประกอบการฝึกอบรม และการมอบวัสดุอุปกรณ์ (ไม่น้อยกว่า 6 ภาพ)', `${dossier.activityPhotos.length} ภาพ`],
-    [`หมายเหตุ : ขอให้ สมข. รวบรวมรายงานสรุปผลการดำเนินงานประจำปี ทุกโครงการ ส่งให้กลุ่มพัฒนาระบบการถ่ายทอดเทคโนโลยีการผลิตหม่อนไหมและผลิตภัณฑ์ (สพท.) ทาง E-mail : ${dossier.submissionEmail || 'silkgroup@qsds.go.th'} รายงานผลการฝึกอบรมเสร็จสิ้น ภายใน 30 วัน`],
-  ];
-  const ws8 = XLSX.utils.aoa_to_sheet(sanitizeExcelRows(reportRows));
-  ws8['!merges'] = [
-    { s: { r: 0, c: 0 }, e: { r: 0, c: 8 } },
-    { s: { r: 1, c: 0 }, e: { r: 1, c: 8 } },
-    { s: { r: 9, c: 0 }, e: { r: 10, c: 0 } },
-    { s: { r: 9, c: 1 }, e: { r: 10, c: 1 } },
-    { s: { r: 9, c: 2 }, e: { r: 10, c: 2 } },
-    { s: { r: 9, c: 3 }, e: { r: 9, c: 7 } },
-    { s: { r: 9, c: 8 }, e: { r: 10, c: 8 } },
-  ];
-  ws8['!cols'] = [{ wch: 20 }, { wch: 26 }, { wch: 22 }, { wch: 16 }, { wch: 9 }, { wch: 15 }, { wch: 15 }, { wch: 15 }, { wch: 16 }];
-  XLSX.utils.book_append_sheet(wb, ws8, '8_แบบรายงานประจำปี');
 
   const safeFileBase = bp.bankName.replace(/[^\u0E00-\u0E7Fa-zA-Z0-9_-]+/g, '_');
   XLSX.writeFile(wb, `ชุดเอกสารกรมหม่อนไหม_ปีงบ${fiscalYearBe}_${safeFileBase}_${todayStr}.xlsx`);
